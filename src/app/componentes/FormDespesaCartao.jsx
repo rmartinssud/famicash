@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { Link } from "react-router-dom";
-import { FaChevronDown, FaChevronRight, FaTags } from "react-icons/fa6";
+import { FaChevronDown, FaChevronRight, FaRotateLeft, FaTags } from "react-icons/fa6";
 import Modal from "./Modal.jsx";
 import CampoSelect from "./CampoSelect.jsx";
 import BotaoApagar from "./BotaoApagar.jsx";
@@ -8,6 +8,7 @@ import Interruptor from "./Interruptor.jsx";
 import SeletorFatura from "./SeletorFatura.jsx";
 import SeletorTags, { ChipsTags } from "./SeletorTags.jsx";
 import CampoAnexos from "./CampoAnexos.jsx";
+import ModalEstornoCartao from "./ModalEstornoCartao.jsx";
 import Campo from "../../auth/Campo.jsx";
 import BotaoEnviar from "../../auth/BotaoEnviar.jsx";
 import Alerta from "../../auth/Alerta.jsx";
@@ -91,6 +92,8 @@ function FormDespesaCartao({ purchaseId = null, cartaoInicial = "", parcelasInic
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [apagando, setApagando] = useState(false);
+  const [compraCarregada, setCompraCarregada] = useState(null);
+  const [estornando, setEstornando] = useState(false);
 
   useEffect(() => {
     const pedidos = [api("/cards"), api("/categories?type=EXPENSE"), api("/tags")];
@@ -101,6 +104,13 @@ function FormDespesaCartao({ purchaseId = null, cartaoInicial = "", parcelasInic
         setTags(listaTags);
         if (compra) {
           const [primeira] = compra.installments;
+          setCompraCarregada({
+            purchaseId: compra.purchaseId,
+            invoiceMonth: compra.invoiceMonth,
+            description: primeira.description,
+            categoryId: primeira.category?.id ?? null,
+            installments: compra.installments,
+          });
           const original = compraOriginal(compra.installments, listaCartoes.find((c) => c.id === primeira.account.id));
           setCartaoId(primeira.account.id);
           setValor(paraCampo(original.total.toFixed(2)));
@@ -477,6 +487,17 @@ function FormDespesaCartao({ purchaseId = null, cartaoInicial = "", parcelasInic
 
         <BotaoEnviar texto={editando ? "Salvar alterações" : "Salvar compra"} carregando={salvando} textoCarregando="Salvando..." className="w-full" />
 
+        {editando && compraCarregada && (
+          <button
+            type="button"
+            onClick={() => setEstornando(true)}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-5 font-bold text-emerald-800 transition hover:bg-emerald-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/30"
+          >
+            <FaRotateLeft aria-hidden="true" />
+            Estornar / Reembolsar compra
+          </button>
+        )}
+
         {editando && (
           <div className="flex justify-center">
             <BotaoApagar
@@ -495,6 +516,17 @@ function FormDespesaCartao({ purchaseId = null, cartaoInicial = "", parcelasInic
           onMudar={setTagIds}
           onCriada={(nova) => setTags((lista) => [...lista, nova].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")))}
           onFechar={() => setEscolhendoTags(false)}
+        />
+      )}
+      {estornando && compraCarregada && (
+        <ModalEstornoCartao
+          compra={compraCarregada}
+          cartao={cartao}
+          onFechar={() => setEstornando(false)}
+          onSalvo={() => {
+            setEstornando(false);
+            onSalvo(null);
+          }}
         />
       )}
     </Modal>

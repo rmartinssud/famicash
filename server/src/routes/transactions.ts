@@ -458,6 +458,13 @@ transactionsRouter.delete("/:id", async (req, res) => {
     return res.status(204).end();
   }
 
+  if (atual.invoiceMonth !== null && atual.type === "EXPENSE" && atual.amount.lt(0)) {
+    const travadas = await faturasComPagamento(scope(req).householdId, atual.accountId, [atual.invoiceMonth]);
+    if (travadas.length) {
+      return res.status(409).json({ error: "Este estorno está numa fatura que já tem pagamento. Desfaça o pagamento antes." });
+    }
+  }
+
   const chaves = await chavesDos({ id: atual.id });
   await prisma.transaction.delete({ where: { id: atual.id } });
   await apagarArquivos(chaves);
