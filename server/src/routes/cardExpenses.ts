@@ -302,3 +302,101 @@ cardExpensesRouter.delete("/:purchaseId", async (req, res) => {
   await apagarArquivos(anexos.map((a) => a.storageKey));
   res.status(204).end();
 });
+
+const estornoSchema = z.object({
+  amount: valorPositivo,
+  invoiceMonth: mesSchema,
+  date: dataSchema,
+  description: z.string().trim().min(1, "Escreva uma descrição.").max(120),
+  categoryId: z.string().min(1).nullable().optional(),
+  notes: z.string().trim().max(1000, "Até 1000 caracteres.").nullable().optional(),
+});
+
+async function conferirCategoriaEstorno(req: Request, categoryId: string | null | undefined): Promise<Erro | null> {
+  if (!categoryId) return null;
+  const categoria = await prisma.category.findFirst({ where: { id: categoryId, ...scope(req) } });
+  if (!categoria) return { status: 404, error: "Categoria não encontrada." };
+  if (categoria.type !== "EXPENSE") return { status: 400, error: "Use uma categoria de despesa." };
+  return null;
+}
+
+// POST /api/card-expenses/:purchaseId/refund → lança um estorno/reembolso na fatura escolhida.
+// Salvo como EXPENSE com valor negativo: abate da fatura, libera limite e reduz o gasto da categoria.
+cardExpensesRouter.post("/:purchaseId/refund", validateBody(estornoSchema), async (req, res) => {
+  const d = req.body as z.infer<typeof estornoSchema>;
+  const original = await prisma.transaction.findFirst({
+    where: { ...scope(req), purchaseId: String(req.params.purchaseId), type: "EXPENSE", amount: { gt: 0 } },
+    orderBy: { date: "asc" },
+  });
+  if (!original) return res.status(404).json({ error: "Compra não encontrada." });
+
+  const erroCat = await conferirCategoriaEstorno(req, d.categoryId);
+  if (erroCat) return res.status(erroCat.status).json({ error: erroCat.error });
+
+  const travadas = await faturasComPagamento(scope(req).householdId, original.accountId, [d.invoiceMonth]);
+  if (travadas.length) return res.status(409).json({ error: "Esta fatura já tem pagamento. Desfaça o pagamento antes." });
+
+  const estorno = await prisma.transaction.create({
+    data: {
+      ...scope(req),
+      createdById: req.user!.id,
+      type: "EXPENSE",
+      accountId: original.accountId,
+      categoryId: d.categoryId ?? null,
+      amount: d.amount.negated(),
+      description: d.description,
+      date: d.date,
+      status: "CONFIRMED",
+      invoiceMonth: d.invoiceMonth,
+      notes: d.notes || null,
+    },
+    include: incluir,
+  });
+  res.status(201).json(serializar(estorno));
+});
+
+// PATCH /api/card-expenses/refunds/:id → altera um estorno no cartão
+cardExpensesRouter.patch("/refunds/:id", validateBody(estornoSchema), async (req, res) => {
+  const d = req.body as z.infer<typeof estornoSchema>;
+  const atual = await prisma.transaction.findFirst({
+    where: { id: String(req.params.id), ...scope(req), type: "EXPENSE", invoiceMonth: { not: null }, amount: { lt: 0 } },
+  });
+  if (!atual) return res.status(404).json({ error: "Estorno não encontrado." });
+
+  const erroCat = await conferirCategoriaEstorno(req, d.categoryId);
+  if (erroCat) return res.status(erroCat.status).json({ error: erroCat.error });
+
+  const meses = [...new Set([atual.invoiceMonth!, d.invoiceMonth])];
+  const travadas = await faturasComPagamento(scope(req).householdId, atual.accountId, meses);
+  if (travadas.length) return res.status(409).json({ error: "Esta fatura já tem pagamento. Desfaça o pagamento antes." });
+
+  const atualizado = await prisma.transaction.update({
+    where: { id: atual.id },
+    data: {
+      amount: d.amount.negated(),
+      invoiceMonth: d.invoiceMonth,
+      date: d.date,
+      description: d.description,
+      categoryId: d.categoryId ?? null,
+      notes: d.notes || null,
+    },
+    include: incluir,
+  });
+  res.json(serializar(atualizado));
+});
+
+// DELETE /api/card-expenses/refunds/:id → apaga um estorno no cartão
+cardExpensesRouter.delete("/refunds/:id", async (req, res) => {
+  const atual = await prisma.transaction.findFirst({
+    where: { id: String(req.params.id), ...scope(req), type: "EXPENSE", invoiceMonth: { not: null }, amount: { lt: 0 } },
+  });
+  if (!atual) return res.status(404).json({ error: "Estorno não encontrado." });
+
+  const travadas = await faturasComPagamento(scope(req).householdId, atual.accountId, [atual.invoiceMonth!]);
+  if (travadas.length) return res.status(409).json({ error: "Esta fatura já tem pagamento. Desfaça o pagamento antes." });
+
+  const anexos = await prisma.transactionAttachment.findMany({ where: { transactionId: atual.id }, select: { storageKey: true } });
+  await prisma.transaction.delete({ where: { id: atual.id } });
+  await apagarArquivos(anexos.map((a) => a.storageKey));
+  res.status(204).end();
+});

@@ -10,6 +10,7 @@ import Modal from "./componentes/Modal.jsx";
 import CampoSelect from "./componentes/CampoSelect.jsx";
 import FormDespesaCartao from "./componentes/FormDespesaCartao.jsx";
 import FormLancamento from "./componentes/FormLancamento.jsx";
+import ModalEstornoCartao from "./componentes/ModalEstornoCartao.jsx";
 import { cartao as estiloCartao, botaoIcone, botaoSecundario } from "./componentes/estilos.js";
 import { useMe } from "./useMe.js";
 import { QuemLancou } from "./componentes/Avatar.jsx";
@@ -88,15 +89,17 @@ function PagarFatura({ cartao, fatura, onFechar, onPago }) {
   );
 }
 
-// Uma linha de compra da fatura
+// Uma linha de compra (ou estorno) da fatura
 function LinhaCompra({ l, mostrarQuem }) {
   const parcela = textoParcela(l);
+  const estorno = Number(l.amount) < 0;
   return (
     <>
       <IconeCategoria categoria={l.category} />
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate font-bold text-slate-900">
           {l.description}
+          {estorno && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">Estorno</span>}
           {parcela && <span className="ml-2 rounded-full bg-soft px-2 py-0.5 text-xs font-bold text-primary">{parcela}</span>}
         </span>
         <span className="block truncate text-sm text-slate-500">
@@ -104,7 +107,7 @@ function LinhaCompra({ l, mostrarQuem }) {
           {mostrarQuem && <QuemLancou pessoa={l.createdBy} />}
         </span>
       </span>
-      <span className="shrink-0 font-bold text-slate-900">{formatarReais(l.amount)}</span>
+      <span className={`shrink-0 font-bold ${estorno ? "text-emerald-700" : "text-slate-900"}`}>{formatarReais(l.amount)}</span>
     </>
   );
 }
@@ -119,6 +122,7 @@ function Fatura() {
   const [erro, setErro] = useState("");
   const [pagando, setPagando] = useState(false);
   const [compra, setCompra] = useState(null); // "nova", "andamento" (parcelado de antes do app) ou purchaseId
+  const [estorno, setEstorno] = useState(null);
   const [pagamento, setPagamento] = useState(null);
 
   const mes = busca.get("mes") ?? "atual";
@@ -223,8 +227,8 @@ function Fatura() {
                   {podeEditar ? (
                     <button
                       type="button"
-                      onClick={() => setCompra(l.purchaseId)}
-                      aria-label={`Editar compra ${l.description}, ${formatarReais(l.amount)}`}
+                      onClick={() => (Number(l.amount) < 0 ? setEstorno(l) : setCompra(l.purchaseId))}
+                      aria-label={`${Number(l.amount) < 0 ? "Editar estorno" : "Editar compra"} ${l.description}, ${formatarReais(l.amount)}`}
                       className={`${classeLinha} transition hover:bg-soft focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30`}
                     >
                       <LinhaCompra l={l} mostrarQuem={compartilhado} />
@@ -302,6 +306,17 @@ function Fatura() {
           onFechar={() => setCompra(null)}
           onSalvo={() => {
             setCompra(null);
+            carregar();
+          }}
+        />
+      )}
+      {estorno && (
+        <ModalEstornoCartao
+          estorno={estorno}
+          cartao={cartao}
+          onFechar={() => setEstorno(null)}
+          onSalvo={() => {
+            setEstorno(null);
             carregar();
           }}
         />
