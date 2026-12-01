@@ -64,25 +64,37 @@ function ChipConta({ conta }) {
   );
 }
 
+// Selo discreto de status pendente
+function SeloPendente() {
+  return <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Pendente</span>;
+}
+
 // Transferência (ou pagamento de fatura): ícone âmbar e "Conta A → Conta B"
 function LinhaTransferencia({ l }) {
+  const pendente = l.status === "PENDING";
   return (
     <>
-      <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-lg text-amber-600">
+      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-base text-amber-600 sm:h-11 sm:w-11 sm:text-lg">
         <FaArrowsUpDown />
       </span>
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate font-bold text-slate-900">{l.description}</span>
-        <span className="flex min-w-0 items-center gap-1.5 text-sm text-slate-500">
-          <ChipConta conta={l.account} />
-          <FaArrowRight aria-label="para" className="shrink-0 text-xs text-amber-600" />
-          {l.toAccount && <ChipConta conta={l.toAccount} />}
-          {l.status === "PENDING" && <span className="shrink-0"> · pendente</span>}
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="min-w-0 truncate text-[15px] font-bold text-slate-900 sm:text-base">{l.description}</span>
+          <span className="shrink-0 whitespace-nowrap text-[15px] font-bold tabular-nums text-amber-700 sm:text-base">
+            <span className="sr-only">Transferência de </span>
+            {formatarReais(l.amount)}
+          </span>
         </span>
-      </span>
-      <span className="shrink-0 font-bold text-amber-700">
-        <span className="sr-only">Transferência de </span>
-        {formatarReais(l.amount)}
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500 sm:text-sm">
+          <ChipConta conta={l.account} />
+          <FaArrowRight aria-label="para" className="shrink-0 text-[10px] text-amber-600" />
+          {l.toAccount && <ChipConta conta={l.toAccount} />}
+        </span>
+        {pendente && (
+          <span className="mt-1 flex items-center gap-2">
+            <SeloPendente />
+          </span>
+        )}
       </span>
     </>
   );
@@ -93,55 +105,73 @@ function LinhaAjuste({ l }) {
   const entrou = l.type === "INCOME";
   return (
     <>
-      <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-lg text-slate-600">
+      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-base text-slate-600 sm:h-11 sm:w-11 sm:text-lg">
         <FaScaleBalanced />
       </span>
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate font-bold text-slate-900">Ajuste de saldo</span>
-        <span className="block truncate text-sm text-slate-500">{l.account.name} · não conta no mês</span>
-      </span>
-      <span className="shrink-0 font-bold text-slate-600">
-        <span className="sr-only">{entrou ? "Ajuste para mais de" : "Ajuste para menos de"} </span>
-        <span aria-hidden="true">{entrou ? "+ " : "− "}</span>
-        {formatarReais(l.amount)}
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="min-w-0 truncate text-[15px] font-bold text-slate-900 sm:text-base">Ajuste de saldo</span>
+          <span className="shrink-0 whitespace-nowrap text-[15px] font-bold tabular-nums text-slate-600 sm:text-base">
+            <span className="sr-only">{entrou ? "Ajuste para mais de" : "Ajuste para menos de"} </span>
+            <span aria-hidden="true">{entrou ? "+ " : "− "}</span>
+            {formatarReais(l.amount)}
+          </span>
+        </span>
+        <span className="mt-0.5 block truncate text-xs text-slate-500 sm:text-sm">{l.account.name} · não conta no mês</span>
       </span>
     </>
   );
 }
 
-// Conteúdo de uma linha da lista (ícone, descrição, conta e valor)
+// Conteúdo de uma linha da lista (ícone, descrição, categoria/conta, metadados e valor alinhado)
 function ConteudoLinha({ l, mostrarQuem }) {
   if (l.isAdjustment) return <LinhaAjuste l={l} />;
   if (l.type === "TRANSFER") return <LinhaTransferencia l={l} />;
   const receita = l.type === "INCOME";
   const parcela = textoParcela(l);
   const multi = l.splits?.length > 0;
+  const pendente = l.status === "PENDING";
+  const temAnexo = l.attachments?.length > 0;
+  const temMeta = pendente || temAnexo || (mostrarQuem && l.createdBy);
   return (
     <>
       {multi ? (
-        <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-lg text-white">
+        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-base text-white sm:h-11 sm:w-11 sm:text-lg">
           <FaLayerGroup />
         </span>
       ) : (
         <IconeCategoria categoria={l.category} />
       )}
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate font-bold text-slate-900">
-          {l.description}
-          {parcela && <Selo>{parcela}</Selo>}
-          {l.recurrence === "FIXED" && <Selo>Fixa</Selo>}
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[15px] font-bold text-slate-900 sm:text-base">{l.description}</span>
+            {parcela && <Selo>{parcela}</Selo>}
+            {l.recurrence === "FIXED" && <Selo>Fixa</Selo>}
+          </span>
+          <span className={`shrink-0 whitespace-nowrap text-[15px] font-bold tabular-nums sm:text-base ${receita ? "text-emerald-700" : "text-red-600"}`}>
+            <span className="sr-only">{receita ? "Receita de" : "Despesa de"} </span>
+            <span aria-hidden="true">{receita ? "+ " : "− "}</span>
+            {formatarReais(l.amount)}
+          </span>
         </span>
-        <span className="flex min-w-0 items-center gap-1 truncate text-sm text-slate-500">
-          <span className="truncate">{multi ? `Multicategorias (${l.splits.length})` : nomeCategoria(l.category)} ·</span> <ChipConta conta={l.account} />
-          {l.attachments?.length > 0 && <FaPaperclip aria-label="com anexo" className="shrink-0 text-xs" />}
-          {l.status === "PENDING" && " · pendente"}
-          {mostrarQuem && <QuemLancou pessoa={l.createdBy} />}
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500 sm:text-sm">
+          <span className="truncate">{multi ? `Multicategorias (${l.splits.length})` : nomeCategoria(l.category)}</span>
+          <span aria-hidden="true" className="shrink-0">·</span>
+          <ChipConta conta={l.account} />
         </span>
-      </span>
-      <span className={`shrink-0 font-bold ${receita ? "text-emerald-700" : "text-red-600"}`}>
-        <span className="sr-only">{receita ? "Receita de" : "Despesa de"} </span>
-        <span aria-hidden="true">{receita ? "+ " : "− "}</span>
-        {formatarReais(l.amount)}
+        {temMeta && (
+          <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
+            {pendente && <SeloPendente />}
+            {temAnexo && (
+              <span className="inline-flex items-center gap-1">
+                <FaPaperclip aria-label="com anexo" className="text-[11px]" />
+                <span>{l.attachments.length}</span>
+              </span>
+            )}
+            {mostrarQuem && <QuemLancou pessoa={l.createdBy} semSeparador />}
+          </span>
+        )}
       </span>
     </>
   );
@@ -154,22 +184,24 @@ function LinhaFatura({ f }) {
     <>
       <span
         aria-hidden="true"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-lg text-white"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-base text-white sm:h-11 sm:w-11 sm:text-lg"
         style={{ backgroundColor: f.color ?? COR_PADRAO }}
       >
         <FaCreditCard />
       </span>
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate font-bold text-slate-900">Fatura {f.cardName}</span>
-        <span className="flex min-w-0 items-center gap-2 text-sm text-slate-500">
-          {f.dueDate && <span className="truncate">Vence {dataCurta(f.dueDate)}</span>}
-          {situacao && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${situacao.classe}`}>{situacao.texto}</span>}
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="min-w-0 truncate text-[15px] font-bold text-slate-900 sm:text-base">Fatura {f.cardName}</span>
+          <span className="shrink-0 whitespace-nowrap text-[15px] font-bold tabular-nums text-red-600 sm:text-base">
+            <span className="sr-only">Total da fatura: </span>
+            <span aria-hidden="true">− </span>
+            {formatarReais(f.total)}
+          </span>
         </span>
-      </span>
-      <span className="shrink-0 font-bold text-red-600">
-        <span className="sr-only">Total da fatura: </span>
-        <span aria-hidden="true">− </span>
-        {formatarReais(f.total)}
+        <span className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-slate-500 sm:text-sm">
+          {f.dueDate && <span className="truncate">Vence {dataCurta(f.dueDate)}</span>}
+          {situacao && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${situacao.classe}`}>{situacao.texto}</span>}
+        </span>
       </span>
     </>
   );
