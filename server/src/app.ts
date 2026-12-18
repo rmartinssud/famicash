@@ -37,6 +37,13 @@ export function createApp() {
   // Só o nosso frontend pode chamar a API com cookies
   app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
 
+  // Dados financeiros nunca ficam em cache (navegador ou proxy): depois de salvar,
+  // a tela sempre busca a versão nova. Sitemap/robots/SEO podem ser guardados.
+  app.use("/api", (req, res, next) => {
+    if (!req.path.startsWith("/seo")) res.set("Cache-Control", "no-store");
+    next();
+  });
+
   // Limita tentativas nas rotas de login para evitar ataques de força bruta
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
