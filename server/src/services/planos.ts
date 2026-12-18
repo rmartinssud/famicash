@@ -10,7 +10,7 @@ import { mesAtual } from "../lib/money.js";
 // Os limites só bloqueiam CRIAR coisas novas: nada que já existe é apagado.
 // ─────────────────────────────────────────────
 
-export type Recurso = "contas" | "cartoes" | "dividas" | "objetivos" | "pessoas";
+export type Recurso = "contas" | "cartoes" | "dividas" | "objetivos" | "projetos" | "pessoas";
 
 export type DadosPlano = {
   id: PlanTier;
@@ -22,6 +22,7 @@ export type DadosPlano = {
   cartoes: number | null;
   dividas: number | null;
   objetivos: number | null;
+  projetos: number | null; // projetos de compra planejados
   pessoas: number;
   mensagensIA: number;
   voz: boolean;
@@ -29,9 +30,9 @@ export type DadosPlano = {
 };
 
 export const PLANOS: Record<PlanTier, DadosPlano> = {
-  GRATIS: { id: "GRATIS", nome: "Grátis", precoMensal: 0, precoAnual: 0, contas: 2, cartoes: 1, dividas: 1, objetivos: 1, pessoas: 1, mensagensIA: 30, voz: false, armazenamentoMB: 100 },
-  FAMILIA: { id: "FAMILIA", nome: "Família", precoMensal: 11.9, precoAnual: 99.9, contas: null, cartoes: null, dividas: null, objetivos: null, pessoas: 4, mensagensIA: 300, voz: false, armazenamentoMB: 1024 },
-  FAMILIA_PLUS: { id: "FAMILIA_PLUS", nome: "Família+", precoMensal: 19.9, precoAnual: 169.9, contas: null, cartoes: null, dividas: null, objetivos: null, pessoas: 8, mensagensIA: 1000, voz: true, armazenamentoMB: 5120 },
+  GRATIS: { id: "GRATIS", nome: "Grátis", precoMensal: 0, precoAnual: 0, contas: 2, cartoes: 1, dividas: 1, objetivos: 1, projetos: 2, pessoas: 1, mensagensIA: 30, voz: false, armazenamentoMB: 100 },
+  FAMILIA: { id: "FAMILIA", nome: "Família", precoMensal: 11.9, precoAnual: 99.9, contas: null, cartoes: null, dividas: null, objetivos: null, projetos: null, pessoas: 4, mensagensIA: 300, voz: false, armazenamentoMB: 1024 },
+  FAMILIA_PLUS: { id: "FAMILIA_PLUS", nome: "Família+", precoMensal: 19.9, precoAnual: 169.9, contas: null, cartoes: null, dividas: null, objetivos: null, projetos: null, pessoas: 8, mensagensIA: 1000, voz: true, armazenamentoMB: 5120 },
 };
 
 export const ORDEM: PlanTier[] = ["GRATIS", "FAMILIA", "FAMILIA_PLUS"];
@@ -73,6 +74,8 @@ export async function contarRecurso(householdId: string, r: Recurso): Promise<nu
       return prisma.debt.count({ where: { householdId, status: "ACTIVE" } });
     case "objetivos":
       return prisma.goal.count({ where: { householdId, status: "ACTIVE" } });
+    case "projetos":
+      return prisma.purchaseProject.count({ where: { householdId, status: "PLANNED" } });
     case "pessoas": {
       const [membros, convites] = await Promise.all([
         prisma.householdMember.count({ where: { householdId } }),
@@ -100,6 +103,7 @@ const NOMES: Record<Recurso, [string, string]> = {
   cartoes: ["cartão", "cartões"],
   dividas: ["dívida ativa", "dívidas ativas"],
   objetivos: ["objetivo ativo", "objetivos ativos"],
+  projetos: ["projeto de compra ativo", "projetos de compra ativos"],
   pessoas: ["pessoa no espaço (contando convites pendentes)", "pessoas no espaço (contando convites pendentes)"],
 };
 
@@ -169,11 +173,12 @@ export const serializarPlano = (a: PlanoAtual) => ({
 export async function usoDoEspaco(householdId: string) {
   const atual = await planoDoEspaco(householdId);
   const p = atual.plano;
-  const [contas, cartoes, dividas, objetivos, pessoas, bytes, mensagens] = await Promise.all([
+  const [contas, cartoes, dividas, objetivos, projetos, pessoas, bytes, mensagens] = await Promise.all([
     contarRecurso(householdId, "contas"),
     contarRecurso(householdId, "cartoes"),
     contarRecurso(householdId, "dividas"),
     contarRecurso(householdId, "objetivos"),
+    contarRecurso(householdId, "projetos"),
     contarRecurso(householdId, "pessoas"),
     bytesDeAnexos(householdId),
     mensagensIADoMes(householdId),
@@ -185,6 +190,7 @@ export async function usoDoEspaco(householdId: string) {
       cards: { used: cartoes, limit: p.cartoes },
       debts: { used: dividas, limit: p.dividas },
       goals: { used: objetivos, limit: p.objetivos },
+      purchaseProjects: { used: projetos, limit: p.projetos },
       people: { used: pessoas, limit: p.pessoas },
       aiMessages: { used: mensagens, limit: p.mensagensIA, month: mesAtual() },
       storage: { used: bytes, limit: p.armazenamentoMB * 1024 * 1024 },

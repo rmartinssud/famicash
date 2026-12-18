@@ -9,7 +9,7 @@ export const PLANOS = [
     precoAnual: 0,
     precoMensal: 0,
     descricao: "Para começar a organizar suas finanças.",
-    itens: ["Sem anúncios", "2 contas e 1 cartão", "1 dívida e 1 objetivo", "30 mensagens/mês no assistente do WhatsApp", "Só você no espaço", "100 MB de anexos"],
+    itens: ["Sem anúncios", "2 contas e 1 cartão", "1 dívida e 1 objetivo", "2 projetos de compra", "30 mensagens/mês no assistente do WhatsApp", "Só você no espaço", "100 MB de anexos"],
   },
   {
     id: "FAMILIA",
@@ -17,7 +17,7 @@ export const PLANOS = [
     precoAnual: 99.9,
     precoMensal: 11.9,
     descricao: "Para a casa toda registrar junto.",
-    itens: ["Contas, cartões, dívidas e objetivos ilimitados", "Até 4 pessoas", "300 mensagens/mês no assistente do WhatsApp", "1 GB de anexos"],
+    itens: ["Contas, cartões, dívidas, objetivos e projetos de compra ilimitados", "Até 4 pessoas", "300 mensagens/mês no assistente do WhatsApp", "1 GB de anexos"],
     destaque: true,
   },
   {
