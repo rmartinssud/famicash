@@ -7,6 +7,8 @@ export function enviarJson(method, corpo) {
 export async function api(caminho, opcoes = {}) {
   const resposta = await fetch(`/api${caminho}`, {
     credentials: "include",
+    // Sempre a versão mais nova (a lista atualiza logo depois de salvar)
+    cache: "no-store",
     headers: { "Content-Type": "application/json", ...opcoes.headers },
     ...opcoes,
   });
