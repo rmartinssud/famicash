@@ -21,6 +21,7 @@ import {
   FaCrown,
   FaPlugCircleBolt,
   FaTicket,
+  FaCartShopping,
 } from "react-icons/fa6";
 import logo from "../../assets/logo-famicash.webp";
 import SeletorEspaco from "./SeletorEspaco.jsx";
@@ -43,6 +44,7 @@ const SECOES_MENU = [
     itens: [
       { para: "/app/orcamentos", texto: "Orçamentos", Icone: FaPercent },
       { para: "/app/objetivos", texto: "Objetivos", Icone: FaBullseye },
+      { para: "/app/projetos-de-compra", texto: "Projetos de compra", Icone: FaCartShopping },
       { para: "/app/dividas", texto: "Dívidas", Icone: FaFileInvoiceDollar },
     ],
   },

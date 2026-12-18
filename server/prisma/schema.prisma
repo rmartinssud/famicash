@@ -197,6 +197,9 @@ model Household {
   goals        Goal[]
   debts        Debt[]
 
+  purchaseProjects     PurchaseProject[]
+  purchasePlanSettings PurchasePlanSettings?
+
   alertPreferences AlertPreference[]
   sentAlerts       SentAlert[]
   whatsappLinks    WhatsAppLink[]
@@ -610,6 +613,9 @@ model Goal {
   household Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
   account   FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
   entries   GoalEntry[]
+
+  // Objetivo escolhido como "reserva de emergência" no planejamento de compras
+  purchasePlanReserve PurchasePlanSettings[]
 
   @@index([householdId, status])
   @@index([accountId])
@@ -1136,4 +1142,73 @@ model AiUsage {
 
   @@id([householdId, month])
   @@map("ai_usage")
+}
+
+// ─────────────────────────────────────────────
+// Projetos de compra: o que a família quer comprar, em ordem de prioridade.
+// Só planejamento: marcar como comprado NÃO cria lançamento.
+// ─────────────────────────────────────────────
+
+enum PurchasePayment {
+  CASH // à vista
+  INSTALLMENTS // parcelado
+}
+
+enum PurchaseProjectStatus {
+  PLANNED
+  PURCHASED
+  ARCHIVED
+}
+
+model PurchaseProject {
+  id              String                @id @default(cuid())
+  householdId     String
+  name            String
+  description     String?
+  // Prioridade: menor = primeiro
+  position        Int                   @default(0)
+  // "Pode piorar / urgente": só destaque (não muda o cálculo)
+  urgent          Boolean               @default(false)
+  payment         PurchasePayment       @default(CASH)
+  installments    Int                   @default(1) // 1 a 24 (só vale no parcelado)
+  status          PurchaseProjectStatus @default(PLANNED)
+  // Valor estimado manual: usado só quando o projeto não tem itens
+  estimatedAmount Decimal?              @db.Decimal(12, 2)
+  purchasedAt     DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  household Household             @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  items     PurchaseProjectItem[]
+
+  @@index([householdId, status, position])
+  @@map("purchase_projects")
+}
+
+model PurchaseProjectItem {
+  id        String  @id @default(cuid())
+  projectId String
+  name      String
+  quantity  Int     @default(1)
+  unitPrice Decimal @db.Decimal(12, 2)
+  position  Int     @default(0)
+
+  project PurchaseProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("purchase_project_items")
+}
+
+// Configurações do planejamento de compras (uma por espaço)
+model PurchasePlanSettings {
+  householdId     String  @id
+  // Teto da parcela: % da folga mensal
+  ceilingPercent  Int     @default(30)
+  // Objetivo que é a reserva de emergência (apagar o objetivo só desvincula)
+  emergencyGoalId String?
+
+  household     Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  emergencyGoal Goal?     @relation(fields: [emergencyGoalId], references: [id], onDelete: SetNull)
+
+  @@map("purchase_plan_settings")
 }
