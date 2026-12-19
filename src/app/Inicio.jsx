@@ -19,7 +19,8 @@ import { mesAtual } from "../lib/datas.js";
 function CartaoPlanejamento({ dados }) {
   const m = dados.month;
   const previsto = Number(m.expenses.planned);
-  const real = Number(m.expenses.realized);
+  const futuro = m.expenses.realized == null; // mês que ainda não começou: só o previsto
+  const real = Number(m.expenses.realized ?? 0);
   const pct = previsto > 0 ? Math.min((real / previsto) * 100, 100) : 0;
   return (
     <section aria-labelledby="titulo-planejamento" className={`${cartao} mt-6`}>
@@ -36,17 +37,27 @@ function CartaoPlanejamento({ dados }) {
           <dt className="text-slate-500">Folga prevista</dt>
           <dd className={`text-lg font-bold ${m.slack.negative ? "text-red-700" : "text-emerald-700"}`}>{formatarReais(m.slack.planned)}</dd>
         </div>
-        <div>
-          <dt className="text-slate-500">Folga real até agora</dt>
-          <dd className={`text-lg font-bold ${Number(m.slack.realized) < 0 ? "text-red-700" : "text-slate-900"}`}>{formatarReais(m.slack.realized ?? 0)}</dd>
-        </div>
+        {!futuro && (
+          <div>
+            <dt className="text-slate-500">Folga real até agora</dt>
+            <dd className={`text-lg font-bold ${Number(m.slack.realized) < 0 ? "text-red-700" : "text-slate-900"}`}>{formatarReais(m.slack.realized ?? 0)}</dd>
+          </div>
+        )}
       </dl>
-      <p className="mt-3 text-sm text-slate-600">
-        Gastos: <strong className="text-slate-900">{formatarReais(real)}</strong> de {formatarReais(previsto)} previstos
-      </p>
-      <div role="progressbar" aria-label="Gastos do mês em relação ao planejado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} className="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-100">
-        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: real > previsto ? "#dc2626" : "#464fa3" }} />
-      </div>
+      {futuro ? (
+        <p className="mt-3 text-sm text-slate-600">
+          Gastos previstos: <strong className="text-slate-900">{formatarReais(previsto)}</strong>
+        </p>
+      ) : (
+        <>
+          <p className="mt-3 text-sm text-slate-600">
+            Gastos: <strong className="text-slate-900">{formatarReais(real)}</strong> de {formatarReais(previsto)} previstos
+          </p>
+          <div role="progressbar" aria-label="Gastos do mês em relação ao planejado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} className="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-100">
+            <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: real > previsto ? "#dc2626" : "#464fa3" }} />
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -121,8 +132,8 @@ function Inicio() {
     api("/debts?home=true")
       .then(setDividas)
       .catch(() => setDividas(null));
-    // Planejamento ativo do mês atual; sem nenhum, o cartão não aparece
-    api("/period-plans/current")
+    // Planejamento ativo que cobre o mês escolhido; sem nenhum, só um convite discreto
+    api(`/period-plans/current?month=${mes}`)
       .then(setPlanejamento)
       .catch(() => setPlanejamento(null));
   }, [mes]);
@@ -187,8 +198,21 @@ function Inicio() {
         </section>
       </div>
 
-      {/* Planejamento do mês (só com um planejamento ativo no mês atual) */}
-      {planejamento?.plan && mes === planejamento.month.month && <CartaoPlanejamento dados={planejamento} />}
+      {/* Planejamento do mês escolhido (cartão só com planejamento ativo cobrindo o mês) */}
+      {planejamento?.month?.month === mes &&
+        (planejamento.plan ? (
+          <CartaoPlanejamento dados={planejamento} />
+        ) : (
+          podeEditar &&
+          mes >= mesAtual() && (
+            <p className="mt-6 text-sm text-slate-600">
+              <Link to="/app/planejamento" className="font-bold text-primary underline-offset-2 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
+                Planejar este mês
+              </Link>{" "}
+              — defina quanto pretende gastar e veja a folga.
+            </p>
+          )
+        ))}
 
       {/* Orçamentos do mês (os marcados "Exibir no Início") */}
       {orcamentos?.month === mes && orcamentos.budgets.length > 0 && (

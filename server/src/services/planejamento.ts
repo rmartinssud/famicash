@@ -73,6 +73,47 @@ const separarChave = (k: string) => {
   return { kind, categoryId: cat || null };
 };
 
+export const TOLERANCIA_FIXA = new Decimal("0.10");
+
+// Categorias de despesa "fixas por repetição": sem recorrência real (repetida/fixa) no histórico, mas com
+// despesa variável em TODOS os meses do histórico (no mínimo 2) e cada mês a até ±10% da média.
+// Ex.: aluguel lançado à mão todo mês. Recorrências reais continuam tendo prioridade.
+export function fixasPorRepeticao(porMes: Map<string, Map<string, D>>, historico: string[]): (string | null)[] {
+  if (historico.length < 2) return [];
+  const comRecorrencia = new Set<string>();
+  const valores = new Map<string, D[]>();
+  for (const mes of historico) {
+    for (const [k, v] of porMes.get(mes) ?? []) {
+      const { kind, categoryId } = separarChave(k);
+      if (kind === "FIXED") comRecorrencia.add(categoryId ?? "");
+      if (kind === "VARIABLE" && v.gt(0)) valores.set(categoryId ?? "", [...(valores.get(categoryId ?? "") ?? []), v]);
+    }
+  }
+  const fixas: (string | null)[] = [];
+  for (const [cat, lista] of valores) {
+    if (!cat || comRecorrencia.has(cat) || lista.length !== historico.length) continue; // "sem categoria" nunca vira fixa
+    const media = somar(lista).div(lista.length);
+    if (lista.every((v) => v.minus(media).abs().lte(media.times(TOLERANCIA_FIXA)))) fixas.push(cat);
+  }
+  return fixas;
+}
+
+// No realizado, a despesa variável de uma categoria planejada como fixa (e não como variável) conta como fixa
+export function realizadoConformePlano(real: Map<string, D>, linhasDoMes: Pick<PeriodPlanLine, "kind" | "categoryId">[]) {
+  const fixas = new Set(linhasDoMes.filter((l) => l.kind === "FIXED").map((l) => l.categoryId ?? ""));
+  const variaveis = new Set(linhasDoMes.filter((l) => l.kind === "VARIABLE").map((l) => l.categoryId ?? ""));
+  const out = new Map(real);
+  for (const [k, v] of real) {
+    const { kind, categoryId } = separarChave(k);
+    const c = categoryId ?? "";
+    if (kind !== "VARIABLE" || !c || !fixas.has(c) || variaveis.has(c)) continue;
+    const kf = chave("FIXED", categoryId);
+    out.set(kf, (out.get(kf) ?? ZERO).plus(v));
+    out.delete(k);
+  }
+  return out;
+}
+
 // Preenche as linhas pela média dos últimos 3 meses completos por categoria (regras do resumo).
 // Receitas e fixas: se o mês já tem lançamentos repetidos/fixos agendados na categoria, vale o agendado.
 // Variáveis: se a categoria tem orçamento mensal com meta fixa no mês, vale a meta.
@@ -88,8 +129,15 @@ export async function gerarSugestao(householdId: string, plano: Pick<PeriodPlan,
   const media = new Map<string, D>();
   if (n) {
     const lista = await prisma.transaction.findMany({ where: filtroDosMeses(householdId, historico), select: selecionarLancamento });
-    for (const somas of somarPorClasse(lista, pais).values()) for (const [k, v] of somas) media.set(k, (media.get(k) ?? ZERO).plus(v));
+    const porMes = somarPorClasse(lista, pais);
+    for (const somas of porMes.values()) for (const [k, v] of somas) media.set(k, (media.get(k) ?? ZERO).plus(v));
     for (const [k, v] of media) media.set(k, centavos(v.div(n)));
+    // Variável que se repete com valor parecido em todos os meses do histórico vira fixa
+    for (const cat of fixasPorRepeticao(porMes, historico)) {
+      const kv = chave("VARIABLE", cat);
+      media.set(chave("FIXED", cat), media.get(kv)!);
+      media.delete(kv);
+    }
   }
 
   // Repetidos/fixos já agendados nos meses do plano (qualquer situação)
@@ -266,7 +314,7 @@ export async function detalharPlano(plano: PlanoComLinhas, cache: { projetos?: M
   const months = meses.map((mes) => {
     const temRealizado = mes <= hoje;
     const doMes = plano.lines.filter((l) => l.month === mes);
-    const real = realizadoPorMes.get(mes) ?? new Map<string, D>();
+    const real = realizadoConformePlano(realizadoPorMes.get(mes) ?? new Map<string, D>(), doMes);
     const realCat = (kind: string, cat: string | null) => (temRealizado ? (real.get(chave(kind, cat)) ?? ZERO) : null);
 
     // Seções por categoria: o que foi planejado + o que aconteceu sem estar no plano

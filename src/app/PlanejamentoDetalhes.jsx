@@ -32,6 +32,32 @@ function doServidor(d) {
   return { reserveGoalId: d.reserveGoalId ?? "", meses };
 }
 
+// Depois de salvar/atualizar, mantém a ordem (e as chaves, para os campos não perderem o foco) que o
+// editor já mostrava; linhas novas vão para o fim. A ordem por valor só vale ao carregar a tela.
+function manterOrdem(anterior, novo) {
+  if (!anterior) return novo;
+  const id = (l) => l.goalId ?? l.categoryId ?? "";
+  const meses = {};
+  for (const [mes, m] of Object.entries(novo.meses)) {
+    const antes = anterior.meses[mes];
+    if (!antes) {
+      meses[mes] = m;
+      continue;
+    }
+    const ordenar = (kind) => {
+      const pos = new Map(antes[kind].map((l, i) => [id(l), i]));
+      return [...m[kind]]
+        .sort((a, b) => (pos.get(id(a)) ?? Infinity) - (pos.get(id(b)) ?? Infinity))
+        .map((l) => {
+          const velho = antes[kind].find((x) => id(x) === id(l));
+          return velho ? { ...l, chave: velho.chave } : l;
+        });
+    };
+    meses[mes] = { ...m, INCOME: ordenar("INCOME"), FIXED: ordenar("FIXED"), VARIABLE: ordenar("VARIABLE"), GOAL: ordenar("GOAL") };
+  }
+  return { ...novo, meses };
+}
+
 function paraLinhas(estado) {
   const lines = [];
   for (const [month, m] of Object.entries(estado.meses)) {
@@ -335,7 +361,7 @@ function PlanejamentoDetalhes() {
 
   const aplicar = useCallback((d) => {
     setDados(d);
-    setEstado(doServidor(d));
+    setEstado((anterior) => manterOrdem(anterior, doServidor(d)));
     setAlterado(false);
     setAba((a) => a ?? (d.months.find((m) => m.state === "CURRENT") ?? d.months[0]).month);
   }, []);

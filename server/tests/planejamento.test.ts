@@ -315,3 +315,78 @@ describe("planejamento: integração com Projetos de compra", () => {
     expect((await sugestao()).suggestions[0]).toMatchObject({ month: prox(0) });
   });
 });
+
+describe("planejamento: fixas por repetição e cartão do Início", () => {
+  it("despesa lançada à mão com valor parecido (±10%) em todos os meses vira fixa; recorrência real tem prioridade", async () => {
+    const f = await familiaLogada(app);
+    const sal = f.categoria("Salário");
+    const moradia = f.categoria("Moradia");
+    const mercado = f.categoria("Mercado");
+    const lazer = f.categoria("Lazer");
+    const saude = f.categoria("Saúde");
+    const aluguel = ["1900", "1900", "1900"];
+    const mercadoPorMes = ["900", "1200", "600"]; // varia demais → variável
+    const saudePorMes = ["300", "310", "0"]; // falta em um mês → variável
+    for (const i of [1, 2, 3]) {
+      const m = somarMeses(hoje, -i);
+      await lancar(f, "INCOME", "5000", m, { categoryId: sal });
+      await lancar(f, "EXPENSE", aluguel[i - 1], m, { categoryId: moradia }); // sem recorrência
+      await lancar(f, "EXPENSE", mercadoPorMes[i - 1], m, { categoryId: mercado });
+      if (saudePorMes[i - 1] !== "0") await lancar(f, "EXPENSE", saudePorMes[i - 1], m, { categoryId: saude });
+      // Lazer: tem recorrência real (100) e um avulso estável (50) → avulso segue variável
+      await lancar(f, "EXPENSE", "100", m, { categoryId: lazer, recurrence: "REPEAT" });
+      await lancar(f, "EXPENSE", i === 1 ? "52" : "50", m, { categoryId: lazer });
+    }
+    const r = await f.agent.post("/api/period-plans").send({ period: "MONTHLY", startMonth: prox(0), suggest: true });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const m = r.body.months[0];
+    expect(linha(m.fixed, "Moradia")!.planned).toBe("1900.00");
+    expect(linha(m.variable, "Moradia")).toBeUndefined();
+    expect(linha(m.fixed, "Lazer")!.planned).toBe("100.00");
+    expect(linha(m.variable, "Lazer")!.planned).toBe("50.67");
+    expect(linha(m.variable, "Mercado")!.planned).toBe("900.00");
+    expect(linha(m.variable, "Saúde")!.planned).toBe("203.33");
+    expect(m.fixed.planned).toBe("2000.00");
+
+    // No mês corrente, o aluguel lançado à mão conta como realizado da linha fixa (não "fora do plano")
+    const atual = (await f.agent.post("/api/period-plans").send({ startMonth: hoje, suggest: true })).body;
+    await lancar(f, "EXPENSE", "1900", hoje, { categoryId: moradia });
+    const d = (await f.agent.get(`/api/period-plans/${atual.id}`)).body.months[0];
+    expect(linha(d.fixed, "Moradia")).toMatchObject({ planned: "1900.00", realized: "1900.00", unplanned: false });
+    expect(linha(d.variable, "Moradia")).toBeUndefined();
+  });
+
+  it("variação acima de 10% em um mês mantém a categoria como variável", async () => {
+    const f = await familiaLogada(app);
+    const contas = f.categoria("Moradia");
+    for (const [i, v] of [[1, "300"], [2, "330"], [3, "380"]] as const) await lancar(f, "EXPENSE", v, somarMeses(hoje, -i), { categoryId: contas });
+    const m = (await f.agent.post("/api/period-plans").send({ startMonth: prox(0), suggest: true })).body.months[0];
+    expect(m.fixed.planned).toBe("0.00");
+    expect(linha(m.variable, "Moradia")!.planned).toBe("336.67");
+  });
+
+  it("/current?month= devolve o planejamento ativo que cobre o mês escolhido no Início", async () => {
+    const f = await familiaLogada(app);
+    await paraGratis(f.householdId);
+    const p = (await f.agent.post("/api/period-plans").send({ startMonth: prox(0) })).body;
+    await f.agent.put(`/api/period-plans/${p.id}`).send({
+      lines: [
+        { month: prox(0), kind: "INCOME", categoryId: f.categoria("Salário"), amount: "5000" },
+        { month: prox(0), kind: "FIXED", categoryId: f.categoria("Moradia"), amount: "1900" },
+        { month: prox(0), kind: "RESERVE", amount: "100" },
+      ],
+    });
+    // Rascunho: nada no Início
+    expect((await f.agent.get(`/api/period-plans/current?month=${prox(0)}`)).body).toEqual({ plan: null, month: { month: prox(0) } });
+    expect((await f.agent.post(`/api/period-plans/${p.id}/activate`)).status).toBe(200);
+
+    const c = await f.agent.get(`/api/period-plans/current?month=${prox(0)}`);
+    expect(c.status).toBe(200);
+    expect(c.body.plan).toMatchObject({ id: p.id, status: "ACTIVE" });
+    expect(c.body.month).toMatchObject({ month: prox(0), state: "FUTURE", expenses: { planned: "1900.00", realized: null }, slack: { planned: "3000.00" } });
+    // Mês atual (sem planejamento) e padrão sem parâmetro
+    expect((await f.agent.get(`/api/period-plans/current?month=${hoje}`)).body).toEqual({ plan: null, month: { month: hoje } });
+    expect((await f.agent.get("/api/period-plans/current")).body.month.month).toBe(hoje);
+    expect((await f.agent.get("/api/period-plans/current?month=2027-13")).status).toBe(400);
+  });
+});

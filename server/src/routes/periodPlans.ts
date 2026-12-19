@@ -70,20 +70,23 @@ periodPlansRouter.get("/", async (req, res) => {
   });
 });
 
-// GET /api/period-plans/current → o mês atual do planejamento ativo (cartão do Início), ou null
+// GET /api/period-plans/current?month=AAAA-MM → o mês pedido (padrão: o atual) do planejamento ativo
+// que o cobre (cartão do Início), ou {plan: null, month}
 periodPlansRouter.get("/current", async (req, res) => {
   const { householdId } = scope(req);
-  const hoje = mesAtual();
-  const ativos = await prisma.periodPlan.findMany({ where: { householdId, status: "ACTIVE", startMonth: { gte: somarMeses(hoje, -2), lte: hoje } }, include: incluir });
-  const p = ativos.find((a) => mesesDoPlano(a).includes(hoje));
-  if (!p) return res.json({ plan: null });
+  const pedido = mesSchema.safeParse(req.query.month);
+  if (req.query.month !== undefined && !pedido.success) return res.status(400).json({ error: "Dados inválidos.", detalhes: { month: ["Use o formato AAAA-MM."] } });
+  const mes = pedido.success ? pedido.data : mesAtual();
+  const ativos = await prisma.periodPlan.findMany({ where: { householdId, status: "ACTIVE", startMonth: { gte: somarMeses(mes, -2), lte: mes } }, include: incluir });
+  const p = ativos.find((a) => mesesDoPlano(a).includes(mes));
+  if (!p) return res.json({ plan: null, month: { month: mes } });
   const d = await detalharPlano(p);
-  const m = d.months.find((x) => x.month === hoje)!;
+  const m = d.months.find((x) => x.month === mes)!;
   const gastoPrevisto = [m.fixed.planned, m.variable.planned, m.committed.planned].reduce((s, v) => s + Number(v), 0);
   const gastoReal = [m.fixed.realized, m.variable.realized, m.committed.realized].reduce((s, v) => s + Number(v ?? 0), 0);
   res.json({
     plan: serializarPlano(p),
-    month: { month: m.month, label: m.label, income: { planned: m.income.planned, realized: m.income.realized }, expenses: { planned: gastoPrevisto.toFixed(2), realized: gastoReal.toFixed(2) }, slack: m.slack },
+    month: { month: m.month, label: m.label, state: m.state, income: { planned: m.income.planned, realized: m.income.realized }, expenses: { planned: gastoPrevisto.toFixed(2), realized: m.state === "FUTURE" ? null : gastoReal.toFixed(2) }, slack: m.slack },
   });
 });
 
