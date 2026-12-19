@@ -10,7 +10,7 @@ import { mesAtual } from "../lib/money.js";
 // Os limites só bloqueiam CRIAR coisas novas: nada que já existe é apagado.
 // ─────────────────────────────────────────────
 
-export type Recurso = "contas" | "cartoes" | "dividas" | "objetivos" | "projetos" | "pessoas";
+export type Recurso = "contas" | "cartoes" | "dividas" | "objetivos" | "projetos" | "planejamentos" | "pessoas";
 
 export type DadosPlano = {
   id: PlanTier;
@@ -23,6 +23,8 @@ export type DadosPlano = {
   dividas: number | null;
   objetivos: number | null;
   projetos: number | null; // projetos de compra planejados
+  planejamentos: number | null; // planejamentos do mês/trimestre ATIVOS ao mesmo tempo
+  planejamentoTrimestral: boolean; // pode criar planejamento de 3 meses
   pessoas: number;
   mensagensIA: number;
   voz: boolean;
@@ -30,9 +32,9 @@ export type DadosPlano = {
 };
 
 export const PLANOS: Record<PlanTier, DadosPlano> = {
-  GRATIS: { id: "GRATIS", nome: "Grátis", precoMensal: 0, precoAnual: 0, contas: 2, cartoes: 1, dividas: 1, objetivos: 1, projetos: 2, pessoas: 1, mensagensIA: 30, voz: false, armazenamentoMB: 100 },
-  FAMILIA: { id: "FAMILIA", nome: "Família", precoMensal: 11.9, precoAnual: 99.9, contas: null, cartoes: null, dividas: null, objetivos: null, projetos: null, pessoas: 4, mensagensIA: 300, voz: false, armazenamentoMB: 1024 },
-  FAMILIA_PLUS: { id: "FAMILIA_PLUS", nome: "Família+", precoMensal: 19.9, precoAnual: 169.9, contas: null, cartoes: null, dividas: null, objetivos: null, projetos: null, pessoas: 8, mensagensIA: 1000, voz: true, armazenamentoMB: 5120 },
+  GRATIS: { id: "GRATIS", nome: "Grátis", precoMensal: 0, precoAnual: 0, contas: 2, cartoes: 1, dividas: 1, objetivos: 1, projetos: 2, planejamentos: 1, planejamentoTrimestral: false, pessoas: 1, mensagensIA: 30, voz: false, armazenamentoMB: 100 },
+  FAMILIA: { id: "FAMILIA", nome: "Família", precoMensal: 11.9, precoAnual: 99.9, contas: null, cartoes: null, dividas: null, objetivos: null, projetos: null, planejamentos: null, planejamentoTrimestral: true, pessoas: 4, mensagensIA: 300, voz: false, armazenamentoMB: 1024 },
+  FAMILIA_PLUS: { id: "FAMILIA_PLUS", nome: "Família+", precoMensal: 19.9, precoAnual: 169.9, contas: null, cartoes: null, dividas: null, objetivos: null, projetos: null, planejamentos: null, planejamentoTrimestral: true, pessoas: 8, mensagensIA: 1000, voz: true, armazenamentoMB: 5120 },
 };
 
 export const ORDEM: PlanTier[] = ["GRATIS", "FAMILIA", "FAMILIA_PLUS"];
@@ -76,6 +78,8 @@ export async function contarRecurso(householdId: string, r: Recurso): Promise<nu
       return prisma.goal.count({ where: { householdId, status: "ACTIVE" } });
     case "projetos":
       return prisma.purchaseProject.count({ where: { householdId, status: "PLANNED" } });
+    case "planejamentos":
+      return prisma.periodPlan.count({ where: { householdId, status: "ACTIVE" } });
     case "pessoas": {
       const [membros, convites] = await Promise.all([
         prisma.householdMember.count({ where: { householdId } }),
@@ -104,6 +108,7 @@ const NOMES: Record<Recurso, [string, string]> = {
   dividas: ["dívida ativa", "dívidas ativas"],
   objetivos: ["objetivo ativo", "objetivos ativos"],
   projetos: ["projeto de compra ativo", "projetos de compra ativos"],
+  planejamentos: ["planejamento ativo por vez", "planejamentos ativos por vez"],
   pessoas: ["pessoa no espaço (contando convites pendentes)", "pessoas no espaço (contando convites pendentes)"],
 };
 
@@ -131,6 +136,14 @@ export async function exigirLimite(householdId: string, r: Recurso) {
   const limite = plano[r];
   if (limite == null) return;
   if ((await contarRecurso(householdId, r)) >= limite) throw new LimiteDoPlano(mensagemDeLimite(plano, r, limite));
+}
+
+// Planejamento trimestral: só nos planos que liberam (Família e Família+)
+export async function exigirPlanejamentoTrimestral(householdId: string) {
+  const { plano } = await planoDoEspaco(householdId);
+  if (plano.planejamentoTrimestral) return;
+  const com = ORDEM.map((id) => PLANOS[id]).filter((p) => p.planejamentoTrimestral).map((p) => p.nome);
+  throw new LimiteDoPlano(`No plano ${plano.nome}, o planejamento é só mensal. O trimestral está nos planos ${com.join(" e ")}: veja em Meu plano.`);
 }
 
 // Anexos: recusa se o novo arquivo passar da cota do plano
@@ -173,12 +186,13 @@ export const serializarPlano = (a: PlanoAtual) => ({
 export async function usoDoEspaco(householdId: string) {
   const atual = await planoDoEspaco(householdId);
   const p = atual.plano;
-  const [contas, cartoes, dividas, objetivos, projetos, pessoas, bytes, mensagens] = await Promise.all([
+  const [contas, cartoes, dividas, objetivos, projetos, planejamentos, pessoas, bytes, mensagens] = await Promise.all([
     contarRecurso(householdId, "contas"),
     contarRecurso(householdId, "cartoes"),
     contarRecurso(householdId, "dividas"),
     contarRecurso(householdId, "objetivos"),
     contarRecurso(householdId, "projetos"),
+    contarRecurso(householdId, "planejamentos"),
     contarRecurso(householdId, "pessoas"),
     bytesDeAnexos(householdId),
     mensagensIADoMes(householdId),
@@ -191,6 +205,7 @@ export async function usoDoEspaco(householdId: string) {
       debts: { used: dividas, limit: p.dividas },
       goals: { used: objetivos, limit: p.objetivos },
       purchaseProjects: { used: projetos, limit: p.projetos },
+      periodPlans: { used: planejamentos, limit: p.planejamentos, quarterly: p.planejamentoTrimestral },
       people: { used: pessoas, limit: p.pessoas },
       aiMessages: { used: mensagens, limit: p.mensagensIA, month: mesAtual() },
       storage: { used: bytes, limit: p.armazenamentoMB * 1024 * 1024 },

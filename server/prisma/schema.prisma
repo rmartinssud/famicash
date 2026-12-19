@@ -199,6 +199,7 @@ model Household {
 
   purchaseProjects     PurchaseProject[]
   purchasePlanSettings PurchasePlanSettings?
+  periodPlans          PeriodPlan[]
 
   alertPreferences AlertPreference[]
   sentAlerts       SentAlert[]
@@ -314,6 +315,7 @@ model Category {
   transactions Transaction[]
   budgetLinks  BudgetCategory[]
   splits       TransactionSplit[]
+  planLines    PeriodPlanLine[]
 
   @@index([householdId])
   @@index([parentId])
@@ -616,6 +618,9 @@ model Goal {
 
   // Objetivo escolhido como "reserva de emergência" no planejamento de compras
   purchasePlanReserve PurchasePlanSettings[]
+  // Planejamento do mês/trimestre: reserva de emergência e aportes planejados
+  periodPlanReserve   PeriodPlan[]
+  periodPlanLines     PeriodPlanLine[]
 
   @@index([householdId, status])
   @@index([accountId])
@@ -1211,4 +1216,69 @@ model PurchasePlanSettings {
   emergencyGoal Goal?     @relation(fields: [emergencyGoalId], references: [id], onDelete: SetNull)
 
   @@map("purchase_plan_settings")
+}
+
+// ─────────────────────────────────────────────
+// Planejamento do mês e do trimestre (sem IA)
+// ─────────────────────────────────────────────
+
+enum PeriodPlanType {
+  MONTHLY // 1 mês
+  QUARTERLY // 3 meses seguidos
+}
+
+enum PeriodPlanStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+}
+
+// Linhas editáveis. Parcelas comprometidas e projetos de compra são calculados na hora (só leitura).
+enum PeriodPlanLineKind {
+  INCOME // receita prevista (categoria de receita)
+  FIXED // despesa fixa (recorrente) por categoria
+  VARIABLE // despesa variável por categoria
+  RESERVE // reserva de emergência: uma por mês, obrigatória (pode ser 0)
+  GOAL // aporte planejado em outro objetivo
+}
+
+// Um mês só pode estar em um planejamento ATIVO (conferido ao ativar)
+model PeriodPlan {
+  id            String           @id @default(cuid())
+  householdId   String
+  period        PeriodPlanType   @default(MONTHLY)
+  startMonth    String // "AAAA-MM"
+  status        PeriodPlanStatus @default(DRAFT)
+  // Objetivo da reserva de emergência (padrão: o das configurações dos projetos de compra)
+  reserveGoalId String?
+  activatedAt   DateTime?
+  closedAt      DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  household   Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  reserveGoal Goal?            @relation(fields: [reserveGoalId], references: [id], onDelete: SetNull)
+  lines       PeriodPlanLine[]
+
+  @@index([householdId, status])
+  @@map("period_plans")
+}
+
+model PeriodPlanLine {
+  id         String             @id @default(cuid())
+  planId     String
+  month      String // "AAAA-MM", dentro do período
+  kind       PeriodPlanLineKind
+  categoryId String? // INCOME, FIXED, VARIABLE
+  goalId     String? // GOAL
+  amount     Decimal            @db.Decimal(12, 2)
+
+  plan     PeriodPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  category Category?  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  goal     Goal?      @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([planId, month])
+  @@index([categoryId])
+  @@index([goalId])
+  @@map("period_plan_lines")
 }

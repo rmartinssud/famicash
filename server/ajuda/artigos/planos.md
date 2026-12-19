@@ -3,8 +3,8 @@ titulo: Planos, limites, teste grátis e cupons
 categoria: Planos e conta
 ordem: 14
 resumo: Grátis, Família e Família+: o que cada plano inclui, os limites, os 15 dias grátis do Família, como usar um cupom e a tela Meu plano.
-palavras: projetos de compra, projeto de compra, plano, planos, preço, preco, quanto custa, grátis, gratis, gratuito, família, familia, família+, familia plus, plus, assinar, assinatura, pagamento, pagar, anual, mensal, limite, limites, upgrade, mudar de plano, teste, teste grátis, 15 dias, trial, cupom, cupons, voucher, código, codigo, fundador, meu plano, mensagens do assistente, mensagens da ia, armazenamento, anexos, cota, pessoas, membros, anúncios, anuncios
-relacionados: familia-e-espacos, whatsapp, contas, cartoes-de-credito, open-finance, projetos-de-compra
+palavras: projetos de compra, projeto de compra, planejamento, planejamento trimestral, planejamento mensal, plano, planos, preço, preco, quanto custa, grátis, gratis, gratuito, família, familia, família+, familia plus, plus, assinar, assinatura, pagamento, pagar, anual, mensal, limite, limites, upgrade, mudar de plano, teste, teste grátis, 15 dias, trial, cupom, cupons, voucher, código, codigo, fundador, meu plano, mensagens do assistente, mensagens da ia, armazenamento, anexos, cota, pessoas, membros, anúncios, anuncios
+relacionados: familia-e-espacos, whatsapp, contas, cartoes-de-credito, open-finance, projetos-de-compra, planejamento
 ---
 
 O plano é do **espaço** (Pessoal, Família Martins...), não da pessoa. Quem manda no plano é o **dono** do espaço: todo mundo que está no espaço usa o mesmo plano.
@@ -17,6 +17,7 @@ O plano é do **espaço** (Pessoal, Família Martins...), não da pessoa. Quem m
 - **2 contas** e **1 cartão de crédito**
 - **1 dívida ativa** e **1 objetivo ativo**
 - **2 projetos de compra** planejados
+- [Planejamento](artigo:planejamento) **mensal**, com **1 ativo por vez**
 - Só o **dono** no espaço
 - **30 mensagens por mês** com o assistente do WhatsApp
 - **100 MB** de anexos
@@ -24,6 +25,7 @@ O plano é do **espaço** (Pessoal, Família Martins...), não da pessoa. Quem m
 ### Família: R$ 99,90 por ano (ou R$ 11,90 por mês)
 
 - Contas, cartões, dívidas, objetivos e [projetos de compra](artigo:projetos-de-compra) **ilimitados**
+- [Planejamento](artigo:planejamento) **mensal e trimestral**, sem limite de ativos (cada mês em um só)
 - Até **4 pessoas** no espaço
 - **300 mensagens por mês** com o assistente do WhatsApp
 - **1 GB** de anexos
@@ -49,6 +51,7 @@ Todo espaço novo começa com **15 dias do plano Família**, sem pagar nada e se
 - **Contas e cartões**: contam os que não estão arquivados. Arquivar um cartão libera a vaga.
 - **Dívidas e objetivos**: contam só os **ativos**. Quitadas, concluídas ou arquivadas não contam.
 - **Projetos de compra**: contam só os **planejados**. Comprados ou arquivados não contam.
+- **Planejamento**: no Grátis, conta só o planejamento **ativo** (rascunhos e encerrados não contam) e o **trimestral** não pode ser criado nem ativado. Encerrar um planejamento libera a vaga.
 - **Pessoas**: contam os membros e também os **convites pendentes**. Cancelar um convite libera a vaga.
 - **Mensagens do assistente**: contam por espaço e renovam no **dia 1º** de cada mês (horário de Brasília). Os botões **Confirmar**, **Corrigir** e **Cancelar** não contam. Acabou? O assistente avisa no WhatsApp e você continua lançando pelo app.
 - **Anexos**: quando a cota enche, novos anexos são recusados. Apague anexos antigos ou mude de plano.
@@ -58,7 +61,7 @@ Todo espaço novo começa com **15 dias do plano Família**, sem pagar nada e se
 No menu, em **Suporte**, toque em **Meu plano** (também tem um atalho em **Segurança**). Lá você vê:
 
 - o plano do espaço ativo e **até quando** ele vale (teste, cupom ou assinatura);
-- os **medidores de uso**: contas, cartões, dívidas, objetivos, projetos de compra, pessoas, mensagens do assistente no mês e anexos;
+- os **medidores de uso**: contas, cartões, dívidas, objetivos, projetos de compra, planejamentos ativos, pessoas, mensagens do assistente no mês e anexos;
 - a **tabela de planos**.
 
 O selo abaixo do seu nome, no topo do menu, mostra o plano do espaço ativo.

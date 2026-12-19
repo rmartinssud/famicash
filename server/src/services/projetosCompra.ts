@@ -41,6 +41,10 @@ export type ProjetoParaPlano = {
 
 export type Reserva = { nome: string; aporteMensal: D; falta: D } | null;
 
+// Mês com planejamento ATIVO (Planejamento do mês/trimestre): a folga desse mês vem do plano.
+// base = receitas − fixas − variáveis − objetivos planejados; reserva = aporte planejado na reserva.
+export type MesPlanejado = { base: D; reserva: D };
+
 export type EntradaPlano = {
   mesInicial: string; // primeiro mês do plano ("AAAA-MM", o mês que vem)
   historico: MesHistorico[]; // meses completos; despesas JÁ sem as parcelas de compras parceladas
@@ -48,10 +52,12 @@ export type EntradaPlano = {
   reserva: Reserva;
   tetoPercent: number;
   projetos: ProjetoParaPlano[]; // só os planejados, na ordem de prioridade
+  planejados?: Record<string, MesPlanejado>; // meses com planejamento ativo (substituem a folga base)
 };
 
 export type MesDoPlano = {
   month: string;
+  planned: boolean; // a folga deste mês veio de um planejamento ativo
   baseSlack: string;
   installments: string; // parcelas de cartão já lançadas
   pending: string; // despesas pendentes/agendadas
@@ -113,7 +119,10 @@ export function planejarCompras(e: EntradaPlano): ResultadoPlano {
   const base = mediaR.minus(mediaD);
   const doHistorico = { baseSlack: base.toFixed(2), averageIncome: mediaR.toFixed(2), averageExpense: mediaD.toFixed(2) };
 
-  if (base.lte(0)) {
+  const planejados = e.planejados ?? {};
+  const temPlanejado = Object.keys(planejados).length > 0;
+
+  if (base.lte(0) && !temPlanejado) {
     const periodo = n === 1 ? "No último mês completo" : `Nos últimos ${n} meses completos`;
     return {
       ...vazio,
@@ -127,13 +136,19 @@ export function planejarCompras(e: EntradaPlano): ResultadoPlano {
   let reservado = ZERO;
   const linhas = meses.map((mes) => {
     const c = e.compromissos[mes] ?? { parcelas: ZERO, pendentes: ZERO };
+    const plano = planejados[mes];
     let reserva = ZERO;
-    if (e.reserva && e.reserva.aporteMensal.gt(0) && reservado.lt(e.reserva.falta)) {
+    if (plano) {
+      // Planejamento ativo: vale o aporte planejado (e ele conta no que já foi para a reserva)
+      reserva = plano.reserva;
+      reservado = reservado.plus(reserva);
+    } else if (e.reserva && e.reserva.aporteMensal.gt(0) && reservado.lt(e.reserva.falta)) {
       reserva = Decimal.min(e.reserva.aporteMensal, e.reserva.falta.minus(reservado));
       reservado = reservado.plus(reserva);
     }
-    const folga = base.minus(c.parcelas).minus(c.pendentes).minus(reserva);
-    return { mes, parcelas: c.parcelas, pendentes: c.pendentes, reserva, folga, projetos: ZERO };
+    const baseDoMes = plano ? plano.base : base;
+    const folga = baseDoMes.minus(c.parcelas).minus(c.pendentes).minus(reserva);
+    return { mes, base: baseDoMes, planejado: !!plano, parcelas: c.parcelas, pendentes: c.pendentes, reserva, folga, projetos: ZERO };
   });
   const restante = (i: number) => linhas[i].folga.minus(linhas[i].projetos);
 
@@ -273,7 +288,8 @@ export function planejarCompras(e: EntradaPlano): ResultadoPlano {
     warning: null,
     months: linhas.slice(0, HORIZONTE).map((l) => ({
       month: l.mes,
-      baseSlack: base.toFixed(2),
+      planned: l.planejado,
+      baseSlack: l.base.toFixed(2),
       installments: l.parcelas.toFixed(2),
       pending: l.pendentes.toFixed(2),
       reserve: l.reserva.toFixed(2),
