@@ -25,14 +25,14 @@ function CartaoPlanejamento({ dados }) {
   return (
     <section aria-labelledby="titulo-planejamento" className={`${cartao} mt-6`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 id="titulo-planejamento" className="font-heading text-xl font-bold text-slate-900">
+        <h2 id="titulo-planejamento" className="min-w-0 font-heading text-xl font-bold text-slate-900">
           Planejamento do mês
         </h2>
         <Link to={`/app/planejamento/${dados.plan.id}`} className="inline-flex min-h-11 shrink-0 items-center rounded-full px-3 font-bold text-primary hover:bg-soft focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
           Abrir
         </Link>
       </div>
-      <dl className="mt-2 grid grid-cols-2 gap-3 text-sm">
+      <dl className="mt-2 grid grid-cols-2 gap-3 text-sm [&>*]:min-w-0">
         <div>
           <dt className="text-slate-500">Folga prevista</dt>
           <dd className={`text-lg font-bold ${m.slack.negative ? "text-red-700" : "text-emerald-700"}`}>{formatarReais(m.slack.planned)}</dd>
