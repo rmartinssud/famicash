@@ -80,7 +80,7 @@ function Barra({ previsto, realizado, receita = false, rotulo }) {
   return (
     <div className="mt-1">
       <div className="flex justify-between gap-2 text-xs text-slate-500">
-        <span>
+        <span className="min-w-0">
           Realizado <strong className="text-slate-700">{formatarReais(r)}</strong>
         </span>
         <span>{Math.floor(pct)}%</span>
@@ -94,7 +94,7 @@ function Barra({ previsto, realizado, receita = false, rotulo }) {
 
 function CampoValor({ id, rotulo, valor, onMudar, editavel }) {
   return (
-    <div className="flex w-32 shrink-0 items-center gap-1 rounded-xl border border-slate-200 px-2 focus-within:ring-4 focus-within:ring-primary/20">
+    <div className="flex w-32 shrink-0 items-center gap-1 rounded-xl border sm:w-40 border-slate-200 px-2 focus-within:ring-4 focus-within:ring-primary/20">
       <span className="text-sm text-slate-400" aria-hidden="true">
         R$
       </span>
@@ -114,9 +114,9 @@ function CampoValor({ id, rotulo, valor, onMudar, editavel }) {
 
 function Total({ titulo, centavos, realizado, receita }) {
   return (
-    <div className="mt-2 flex items-baseline justify-between border-t border-slate-100 pt-2 text-sm">
-      <span className="font-bold text-slate-700">{titulo}</span>
-      <span className="text-right">
+    <div className="mt-2 flex items-baseline justify-between gap-2 border-t border-slate-100 pt-2 text-sm">
+      <span className="min-w-0 font-bold text-slate-700">{titulo}</span>
+      <span className="shrink-0 whitespace-nowrap text-right">
         <strong className={receita ? "text-emerald-700" : "text-slate-900"}>{reais(centavos)}</strong>
         {realizado != null && <span className="block text-xs text-slate-500">real {formatarReais(realizado)}</span>}
       </span>
@@ -161,8 +161,8 @@ function SecaoCategorias({ secao, mes, linhas, servidor, categorias, editavel, o
             <div className="flex items-center gap-2">
               <IconeCategoria categoria={l} tamanho="h-8 w-8 text-sm" />
               <span className="min-w-0 flex-1 truncate text-slate-700">{l.name}</span>
-              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800">fora do plano</span>
-              <strong className="text-slate-800">{formatarReais(l.realized)}</strong>
+              <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800">fora do plano</span>
+              <strong className="shrink-0 whitespace-nowrap text-slate-800">{formatarReais(l.realized)}</strong>
             </div>
           </li>
         ))}
@@ -209,18 +209,18 @@ function CartaoMes({ m, estadoMes, objetivos, categorias, reserveGoalId, editave
   const estado = { PAST: "Passado", CURRENT: "Em andamento", FUTURE: "Ainda não começou" }[m.state];
 
   return (
-    <article className={`${cartao} !p-4 sm:!p-5`} aria-labelledby={`titulo-${m.month}`}>
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 id={`titulo-${m.month}`} className="font-heading text-xl font-bold capitalize text-slate-900">
+    <article className={`${cartao} min-w-0 !p-4 sm:!p-5`} aria-labelledby={`titulo-${m.month}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+        <h2 id={`titulo-${m.month}`} className="min-w-0 break-words font-heading text-xl font-bold capitalize text-slate-900">
           {m.label}
         </h2>
-        <span className="text-xs font-bold text-slate-500">{estado}</span>
+        <span className="whitespace-nowrap text-xs font-bold text-slate-500">{estado}</span>
       </div>
 
       {/* Resumo da folga */}
       <div className={`mt-3 rounded-2xl p-3 ${folga < 0 ? "bg-red-50" : "bg-emerald-50"}`}>
         <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Folga prevista</p>
-        <p className={`flex items-center gap-2 text-2xl font-bold ${folga < 0 ? "text-red-700" : "text-emerald-700"}`}>
+        <p className={`flex min-w-0 flex-wrap items-center gap-2 whitespace-nowrap text-2xl font-bold ${folga < 0 ? "text-red-700" : "text-emerald-700"}`}>
           {folga < 0 && <FaTriangleExclamation aria-hidden="true" className="text-lg" />}
           {reais(folga)}
         </p>
@@ -243,13 +243,13 @@ function CartaoMes({ m, estadoMes, objetivos, categorias, reserveGoalId, editave
         </h3>
         <p className="text-xs text-slate-500">Automático: parcelas de cartão desta fatura e despesas avulsas agendadas.</p>
         <dl className="mt-2 space-y-1 text-sm">
-          <div className="flex justify-between">
-            <dt className="text-slate-600">Parcelas de cartão</dt>
-            <dd>{formatarReais(m.committed.installments)}</dd>
+          <div className="flex justify-between gap-2">
+            <dt className="min-w-0 text-slate-600">Parcelas de cartão</dt>
+            <dd className="shrink-0 whitespace-nowrap">{formatarReais(m.committed.installments)}</dd>
           </div>
-          <div className="flex justify-between">
-            <dt className="text-slate-600">Despesas agendadas</dt>
-            <dd>{formatarReais(m.committed.pending)}</dd>
+          <div className="flex justify-between gap-2">
+            <dt className="min-w-0 text-slate-600">Despesas agendadas</dt>
+            <dd className="shrink-0 whitespace-nowrap">{formatarReais(m.committed.pending)}</dd>
           </div>
         </dl>
         <Total titulo="Total" centavos={t.parcelas} realizado={m.committed.realized} />
@@ -297,8 +297,8 @@ function CartaoMes({ m, estadoMes, objetivos, categorias, reserveGoalId, editave
             .map((l) => (
               <li key={`fora-${l.goalId}`} className="flex items-center gap-2 text-sm opacity-80">
                 <span className="min-w-0 flex-1 truncate">{l.name}</span>
-                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800">fora do plano</span>
-                <strong>{formatarReais(l.realized)}</strong>
+                <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800">fora do plano</span>
+                <strong className="shrink-0 whitespace-nowrap">{formatarReais(l.realized)}</strong>
               </li>
             ))}
         </ul>
@@ -331,7 +331,7 @@ function CartaoMes({ m, estadoMes, objetivos, categorias, reserveGoalId, editave
                 <span className="min-w-0 truncate text-slate-700">
                   {p.name} <span className="text-slate-500">{p.installment ? `(parcela ${p.installment})` : "(à vista)"}</span>
                 </span>
-                <span>{formatarReais(p.amount)}</span>
+                <span className="shrink-0 whitespace-nowrap">{formatarReais(p.amount)}</span>
               </li>
             ))}
           </ul>
@@ -512,12 +512,12 @@ function PlanejamentoDetalhes() {
           </div>
 
           {meses.length > 1 && (
-            <Alternador legenda="Mês" nome="aba-mes" esconderLegenda opcoes={opcoesAbas} valor={aba} onMudar={setAba} className="mt-4 max-w-md capitalize lg:hidden" />
+            <Alternador legenda="Mês" nome="aba-mes" esconderLegenda opcoes={opcoesAbas} valor={aba} onMudar={setAba} className="mt-4 min-w-0 max-w-md capitalize lg:hidden" />
           )}
 
-          <div className={`mt-4 grid items-start gap-4 ${meses.length > 1 ? "lg:grid-cols-3" : "max-w-2xl"}`}>
+          <div className={`mt-4 grid grid-cols-1 items-start gap-4 ${meses.length > 1 ? "lg:grid-cols-3" : "max-w-2xl"}`}>
             {meses.map((m) => (
-              <div key={m.month} className={m.month === aba ? "" : "hidden lg:block"}>
+              <div key={m.month} className={`min-w-0 ${m.month === aba ? "" : "hidden lg:block"}`}>
                 <CartaoMes m={m} estadoMes={estado.meses[m.month]} objetivos={objetivos} categorias={categorias} reserveGoalId={estado.reserveGoalId} editavel={editavel} onMudar={(v) => mudarMes(m.month, v)} />
               </div>
             ))}

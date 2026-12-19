@@ -144,10 +144,10 @@ function Planejamento() {
                     </span>
                     <span className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
                       {p.slack.map((m) => (
-                        <span key={m.month} className="whitespace-nowrap text-slate-600">
+                        <span key={m.month} className="min-w-0 text-slate-600">
                           <span className="capitalize">{m.label.split("/")[0]}</span>: folga{" "}
-                          <strong className={m.negative ? "text-red-700" : "text-emerald-700"}>{formatarReais(m.planned)}</strong>
-                          {m.realized != null && <span className="text-slate-500"> (real {formatarReais(m.realized)})</span>}
+                          <strong className={`whitespace-nowrap ${m.negative ? "text-red-700" : "text-emerald-700"}`}>{formatarReais(m.planned)}</strong>
+                          {m.realized != null && <span className="whitespace-nowrap text-slate-500"> (real {formatarReais(m.realized)})</span>}
                         </span>
                       ))}
                     </span>
