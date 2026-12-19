@@ -15,6 +15,42 @@ import { Destaque } from "../components/SectionTitle.jsx";
 import { api, formatarReais } from "../lib/api.js";
 import { mesAtual } from "../lib/datas.js";
 
+// Planejamento do mês: folga prevista × real e gastos do plano até agora
+function CartaoPlanejamento({ dados }) {
+  const m = dados.month;
+  const previsto = Number(m.expenses.planned);
+  const real = Number(m.expenses.realized);
+  const pct = previsto > 0 ? Math.min((real / previsto) * 100, 100) : 0;
+  return (
+    <section aria-labelledby="titulo-planejamento" className={`${cartao} mt-6`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="titulo-planejamento" className="font-heading text-xl font-bold text-slate-900">
+          Planejamento do mês
+        </h2>
+        <Link to={`/app/planejamento/${dados.plan.id}`} className="inline-flex min-h-11 shrink-0 items-center rounded-full px-3 font-bold text-primary hover:bg-soft focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
+          Abrir
+        </Link>
+      </div>
+      <dl className="mt-2 grid grid-cols-2 gap-3 text-sm">
+        <div>
+          <dt className="text-slate-500">Folga prevista</dt>
+          <dd className={`text-lg font-bold ${m.slack.negative ? "text-red-700" : "text-emerald-700"}`}>{formatarReais(m.slack.planned)}</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Folga real até agora</dt>
+          <dd className={`text-lg font-bold ${Number(m.slack.realized) < 0 ? "text-red-700" : "text-slate-900"}`}>{formatarReais(m.slack.realized ?? 0)}</dd>
+        </div>
+      </dl>
+      <p className="mt-3 text-sm text-slate-600">
+        Gastos: <strong className="text-slate-900">{formatarReais(real)}</strong> de {formatarReais(previsto)} previstos
+      </p>
+      <div role="progressbar" aria-label="Gastos do mês em relação ao planejado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} className="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-100">
+        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: real > previsto ? "#dc2626" : "#464fa3" }} />
+      </div>
+    </section>
+  );
+}
+
 // Cartão pequeno com um total do mês (Receitas, Despesas ou Saldo)
 function CartaoTotal({ titulo, valor, Icone, cor, destaque = false }) {
   return (
@@ -65,6 +101,7 @@ function Inicio() {
   const [orcamentos, setOrcamentos] = useState(null);
   const [objetivos, setObjetivos] = useState(null);
   const [dividas, setDividas] = useState(null);
+  const [planejamento, setPlanejamento] = useState(null);
   const [erro, setErro] = useState("");
 
   const carregar = useCallback(() => {
@@ -84,6 +121,10 @@ function Inicio() {
     api("/debts?home=true")
       .then(setDividas)
       .catch(() => setDividas(null));
+    // Planejamento ativo do mês atual; sem nenhum, o cartão não aparece
+    api("/period-plans/current")
+      .then(setPlanejamento)
+      .catch(() => setPlanejamento(null));
   }, [mes]);
 
   useEffect(() => {
@@ -145,6 +186,9 @@ function Inicio() {
           )}
         </section>
       </div>
+
+      {/* Planejamento do mês (só com um planejamento ativo no mês atual) */}
+      {planejamento?.plan && mes === planejamento.month.month && <CartaoPlanejamento dados={planejamento} />}
 
       {/* Orçamentos do mês (os marcados "Exibir no Início") */}
       {orcamentos?.month === mes && orcamentos.budgets.length > 0 && (

@@ -15,6 +15,7 @@ import { cardExpensesRouter } from "./routes/cardExpenses.js";
 import { budgetsRouter } from "./routes/budgets.js";
 import { goalsRouter } from "./routes/goals.js";
 import { purchaseProjectsRouter } from "./routes/purchaseProjects.js";
+import { periodPlansRouter } from "./routes/periodPlans.js";
 import { debtsRouter } from "./routes/debts.js";
 import { tagsRouter } from "./routes/tags.js";
 import { uploadRouter, attachmentsRouter } from "./routes/attachments.js";
@@ -88,6 +89,7 @@ export function createApp() {
   app.use("/api/budgets", budgetsRouter);
   app.use("/api/goals", goalsRouter);
   app.use("/api/purchase-projects", purchaseProjectsRouter);
+  app.use("/api/period-plans", periodPlansRouter);
   app.use("/api/debts", debtsRouter);
   app.use("/api/tags", tagsRouter);
   app.use("/api/attachments", attachmentsRouter);

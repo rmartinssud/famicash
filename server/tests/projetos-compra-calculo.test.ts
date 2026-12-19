@@ -8,6 +8,7 @@ import { somarMeses } from "../src/lib/money.js";
 // ─────────────────────────────────────────────
 
 const D = (v: string | number) => new Prisma.Decimal(v);
+const ZEROD = D(0);
 const INICIO = "2027-01";
 const mes = (i: number) => somarMeses(INICIO, i);
 
@@ -123,5 +124,41 @@ describe("melhor mês para comprar", () => {
     const r = planejarCompras(entrada({ tetoPercent: 50, projetos: [parcelado("geladeira", 2000, 4)] }));
     expect(r.ceilingPercent).toBe(50);
     expect(r.suggestions[0].month).toBe(INICIO);
+  });
+});
+
+describe("melhor mês com planejamento ativo (Planejamento do mês/trimestre)", () => {
+  it("mês planejado usa a folga planejada no lugar da base; os outros continuam com a base", () => {
+    const sem = planejarCompras(entrada({ projetos: [parcelado("sofá", 450, 3)] }));
+    expect(sem.suggestions[0].month).toBe(INICIO);
+    expect(sem.months[0].planned).toBe(false);
+
+    // Planejado: receitas − fixas − variáveis − objetivos = 400, reserva 100 → folga 300; 150 > 30% de 300
+    const com = planejarCompras(entrada({ projetos: [parcelado("sofá", 450, 3)], planejados: { [INICIO]: { base: D(400), reserva: D(100) } } }));
+    expect(com.months[0]).toMatchObject({ planned: true, baseSlack: "400.00", reserve: "100.00", slack: "300.00" });
+    expect(com.months[1]).toMatchObject({ planned: false, baseSlack: "1000.00", slack: "1000.00" });
+    expect(com.suggestions[0]).toMatchObject({ fits: true, month: mes(1) });
+  });
+
+  it("planejamento com folga maior adianta a compra e as parcelas/pendentes continuam descontadas", () => {
+    const projetos = [parcelado("tv", 1200, 3)]; // 400/mês: precisa de folga ≥ 1.333,34
+    const compromissos = { [INICIO]: { parcelas: D(100), pendentes: D(50) } };
+    expect(planejarCompras(entrada({ projetos, compromissos })).suggestions[0].fits).toBe(false);
+    const planejados = Object.fromEntries([0, 1, 2].map((i) => [mes(i), { base: D(1500), reserva: ZEROD }]));
+    const r = planejarCompras(entrada({ projetos, compromissos, planejados }));
+    expect(r.months[0]).toMatchObject({ slack: "1350.00", installments: "100.00", pending: "50.00" });
+    expect(r.suggestions[0]).toMatchObject({ fits: true, month: INICIO });
+  });
+
+  it("reserva planejada conta no que já foi para a reserva de emergência", () => {
+    const r = planejarCompras(entrada({ reserva: { nome: "Reserva", aporteMensal: D(200), falta: D(300) }, planejados: { [INICIO]: { base: D(1000), reserva: D(300) } } }));
+    expect(r.months[0].reserve).toBe("300.00");
+    expect(r.months[1].reserve).toBe("0.00"); // a meta já foi coberta no mês planejado
+  });
+
+  it("folga base negativa, mas com mês planejado: calcula em vez de só avisar", () => {
+    const r = planejarCompras(entrada({ historico: [{ mes: "2026-12", receitas: D(3000), despesas: D(3200) }], projetos: [avista("tv", 100)], planejados: { [INICIO]: { base: D(500), reserva: ZEROD } } }));
+    expect(r.warning).toBeNull();
+    expect(r.suggestions[0]).toMatchObject({ fits: true, month: INICIO });
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { FaPlus, FaCartShopping, FaArrowUp, FaArrowDown, FaGear, FaCircleCheck, FaBoxArchive, FaPenToSquare, FaTrashCan, FaRotateLeft, FaTriangleExclamation, FaCalendarCheck } from "react-icons/fa6";
 import AppLayout from "./AppLayout.jsx";
 import BotaoAjuda from "./componentes/BotaoAjuda.jsx";
@@ -197,6 +197,14 @@ function ResumoFolga({ plano }) {
         Receitas menos despesas, em média, {plano.historyMonths === 1 ? "no último mês completo" : `nos últimos ${plano.historyMonths} meses completos`} (sem parcelas de compras parceladas).
         {plano.reserve && ` Reserva de emergência: ${formatarReais(plano.reserve.monthly)}/mês para ${plano.reserve.name}.`}
       </p>
+      {plano.months.some((m) => m.planned) && (
+        <p className="mt-1 text-sm text-slate-500">
+          {plano.months.filter((m) => m.planned).length === 1 ? "Um mês tem" : `${plano.months.filter((m) => m.planned).length} meses têm`} planejamento ativo: nele{plano.months.filter((m) => m.planned).length === 1 ? "" : "s"} vale a folga planejada, não a média.{" "}
+          <Link to="/app/planejamento" className="font-bold text-primary underline">
+            Ver planejamento
+          </Link>
+        </p>
+      )}
     </>
   );
 }

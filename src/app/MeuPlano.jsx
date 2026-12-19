@@ -111,6 +111,7 @@ function MeuPlano() {
               <Medidor rotulo="Dívidas ativas" usado={u.debts.used} limite={u.debts.limit} />
               <Medidor rotulo="Objetivos ativos" usado={u.goals.used} limite={u.goals.limit} />
               {u.purchaseProjects && <Medidor rotulo="Projetos de compra ativos" usado={u.purchaseProjects.used} limite={u.purchaseProjects.limit} />}
+              {u.periodPlans && <Medidor rotulo={u.periodPlans.quarterly ? "Planejamentos ativos (mensal e trimestral)" : "Planejamentos ativos (só mensal)"} usado={u.periodPlans.used} limite={u.periodPlans.limit} />}
               <Medidor rotulo="Pessoas (com convites pendentes)" usado={u.people.used} limite={u.people.limit} />
               <Medidor rotulo="Mensagens do assistente neste mês" usado={u.aiMessages.used} limite={u.aiMessages.limit} />
               <Medidor rotulo="Anexos" usado={u.storage.used} limite={u.storage.limit} formatar={tamanho} />

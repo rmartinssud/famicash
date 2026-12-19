@@ -1,5 +1,6 @@
 import { Link, NavLink } from "react-router-dom";
 import {
+  FaCalendarCheck,
   FaTableCellsLarge,
   FaBuildingColumns,
   FaMoneyBillTransfer,
@@ -42,6 +43,7 @@ const SECOES_MENU = [
   {
     titulo: "Planejar",
     itens: [
+      { para: "/app/planejamento", texto: "Planejamento", Icone: FaCalendarCheck },
       { para: "/app/orcamentos", texto: "Orçamentos", Icone: FaPercent },
       { para: "/app/objetivos", texto: "Objetivos", Icone: FaBullseye },
       { para: "/app/projetos-de-compra", texto: "Projetos de compra", Icone: FaCartShopping },
