@@ -4,7 +4,7 @@ categoria: Planos e conta
 ordem: 14
 resumo: Grátis, Família e Família+: o que cada plano inclui, os limites, os 15 dias grátis do Família, como usar um cupom e a tela Meu plano.
 palavras: projetos de compra, projeto de compra, planejamento, planejamento trimestral, planejamento mensal, plano, planos, preço, preco, quanto custa, grátis, gratis, gratuito, família, familia, família+, familia plus, plus, assinar, assinatura, pagamento, pagar, anual, mensal, limite, limites, upgrade, mudar de plano, teste, teste grátis, 15 dias, trial, cupom, cupons, voucher, código, codigo, fundador, meu plano, mensagens do assistente, mensagens da ia, armazenamento, anexos, cota, pessoas, membros, anúncios, anuncios
-relacionados: familia-e-espacos, whatsapp, contas, cartoes-de-credito, open-finance, projetos-de-compra, planejamento
+relacionados: compras-de-mercado, familia-e-espacos, whatsapp, contas, cartoes-de-credito, open-finance, projetos-de-compra, planejamento
 ---
 
 O plano é do **espaço** (Pessoal, Família Martins...), não da pessoa. Quem manda no plano é o **dono** do espaço: todo mundo que está no espaço usa o mesmo plano.
@@ -53,7 +53,7 @@ Todo espaço novo começa com **15 dias do plano Família**, sem pagar nada e se
 - **Projetos de compra**: contam só os **planejados**. Comprados ou arquivados não contam.
 - **Planejamento**: no Grátis, conta só o planejamento **ativo** (rascunhos e encerrados não contam) e o **trimestral** não pode ser criado nem ativado. Encerrar um planejamento libera a vaga.
 - **Pessoas**: contam os membros e também os **convites pendentes**. Cancelar um convite libera a vaga.
-- **Mensagens do assistente**: contam por espaço e renovam no **dia 1º** de cada mês (horário de Brasília). Os botões **Confirmar**, **Corrigir** e **Cancelar** não contam. Acabou? O assistente avisa no WhatsApp e você continua lançando pelo app.
+- **Mensagens do assistente**: contam por espaço e renovam no **dia 1º** de cada mês (horário de Brasília). Os botões **Confirmar**, **Corrigir** e **Cancelar** não contam. Cada foto de etiqueta lida em [Compras de mercado](artigo:compras-de-mercado) também conta **1 mensagem**. Acabou? O assistente avisa no WhatsApp e você continua lançando pelo app (no mercado, é só digitar o nome e o preço).
 - **Anexos**: quando a cota enche, novos anexos são recusados. Apague anexos antigos ou mude de plano.
 
 ## Meu plano

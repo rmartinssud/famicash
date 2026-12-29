@@ -20,6 +20,13 @@ export type DadosComprovante = {
   tipo: "INCOME" | "EXPENSE" | null; // comprovante de Pix recebido = receita
 };
 
+// O que a IA tirou da foto de uma etiqueta de preço / produto (Compras de mercado)
+export type DadosEtiqueta = {
+  nome: string | null; // "Arroz Tio João 5 kg"
+  preco: string | null; // "27.90" (preço unitário ou por kg)
+  unidade: string | null; // "kg", "un", "5 kg"
+};
+
 // ── Conversa com ferramentas (assistente do WhatsApp) ──
 // Formato neutro (não é o do Gemini): cada adaptador traduz para a API dele.
 
@@ -63,6 +70,8 @@ export interface ProvedorIA {
   transcrever(audio: Buffer, mime: string): Promise<string>;
   // Foto de cupom, nota ou comprovante → dados estruturados
   lerComprovante(imagem: Buffer, mime: string, contexto: { hoje: string; categorias: string[]; legenda?: string }): Promise<DadosComprovante>;
+  // Foto de etiqueta de preço (gôndola) ou do produto → nome, preço e unidade. Opcional.
+  lerEtiqueta?(imagem: Buffer, mime: string): Promise<DadosEtiqueta>;
   // Texto → fala em pt-BR (nota de voz). Opcional: sem ela, o assistente responde só em texto.
   sintetizarFala?(texto: string, opcoes?: { sinal?: AbortSignal }): Promise<FalaSintetizada>;
 }
@@ -122,11 +131,14 @@ function doGemini(partes: ParteGemini[]): ParteConversa[] {
   return saida;
 }
 
-type OpcoesGemini = { modeloTts?: string; voz?: string };
+type OpcoesGemini = { modeloTts?: string; voz?: string; modeloVisao?: string };
 
-export function criarProvedorGemini(chave: string, modelo = MODELO_GEMINI_PADRAO, { modeloTts = MODELO_TTS_PADRAO, voz = VOZ_TTS_PADRAO }: OpcoesGemini = {}): ProvedorIA {
-  async function gerar(partes: Record<string, unknown>[], esquema?: Record<string, unknown>) {
-    const r = await fetch(`${URL_GEMINI}/${encodeURIComponent(modelo)}:generateContent`, {
+// Etiqueta de preço: modelo mais barato (Flash-Lite). Para fixar outro: GEMINI_VISION_MODEL.
+export const MODELO_VISAO_PADRAO = "gemini-flash-lite-latest";
+
+export function criarProvedorGemini(chave: string, modelo = MODELO_GEMINI_PADRAO, { modeloTts = MODELO_TTS_PADRAO, voz = VOZ_TTS_PADRAO, modeloVisao = MODELO_VISAO_PADRAO }: OpcoesGemini = {}): ProvedorIA {
+  async function gerar(partes: Record<string, unknown>[], esquema?: Record<string, unknown>, qualModelo = modelo) {
+    const r = await fetch(`${URL_GEMINI}/${encodeURIComponent(qualModelo)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": chave },
       body: JSON.stringify({
@@ -221,6 +233,38 @@ export function criarProvedorGemini(chave: string, modelo = MODELO_GEMINI_PADRAO
       ]);
       return texto.replace(/^["“]|["”]$/g, "").trim();
     },
+    async lerEtiqueta(imagem, mime) {
+      const esquema = {
+        type: "OBJECT",
+        properties: {
+          nome: { type: "STRING", nullable: true, description: "Nome do produto com marca e tamanho, ex.: Arroz Tio João 5 kg" },
+          preco: { type: "STRING", nullable: true, description: "Preço à vista do produto (ou por kg), só números com ponto: 27.90" },
+          unidade: { type: "STRING", nullable: true, description: "kg quando o preço é por quilo; senão o tamanho/peso da embalagem (ex.: 1 L, 500 g) ou null" },
+        },
+        required: ["nome", "preco", "unidade"],
+      };
+      const texto = await gerar(
+        [
+          {
+            text:
+              "Esta é uma foto tirada num supermercado do Brasil: a etiqueta de preço da prateleira ou o próprio produto. " +
+              "Extraia o nome do produto e o preço. Se houver preço normal e preço promocional/clube, use o preço que qualquer cliente paga à vista. " +
+              "Ignore preço por litro/kg de referência quando houver o preço da embalagem, exceto quando o produto é vendido a granel (aí use o preço por kg e unidade kg). " +
+              "Se não der para ler, use null.",
+          },
+          arquivo(imagem, mime),
+        ],
+        esquema,
+        modeloVisao,
+      );
+      let bruto: Record<string, unknown>;
+      try {
+        bruto = JSON.parse(texto.replace(/^```(?:json)?|```$/g, "").trim());
+      } catch {
+        throw new ErroIA("Gemini devolveu um JSON inválido.");
+      }
+      return normalizarEtiqueta(bruto);
+    },
     async lerComprovante(imagem, mime, { hoje, categorias, legenda }) {
       const esquema = {
         type: "OBJECT",
@@ -266,6 +310,17 @@ export function criarProvedorGemini(chave: string, modelo = MODELO_GEMINI_PADRAO
   };
 }
 
+// Limpa o que a IA devolveu (preço "27,90" → "27.90"; textos vazios → null)
+export function normalizarEtiqueta(bruto: Record<string, unknown>): DadosEtiqueta {
+  const txt = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+  const p = typeof bruto.preco === "string" || typeof bruto.preco === "number" ? String(bruto.preco).replace(/[^\d,.]/g, "").replace(",", ".") : null;
+  return {
+    nome: txt(bruto.nome, 80),
+    preco: p && /^\d{1,8}(\.\d{1,2})?$/.test(p) && Number(p) > 0 ? Number(p).toFixed(2) : null,
+    unidade: txt(bruto.unidade, 20),
+  };
+}
+
 // ── Escolha do provedor ───────────────────────
 
 let substituto: ProvedorIA | null | undefined;
@@ -284,6 +339,7 @@ export function provedorIA(): ProvedorIA | null {
         ? criarProvedorGemini(env.GEMINI_API_KEY, env.GEMINI_MODEL || MODELO_GEMINI_PADRAO, {
             modeloTts: env.GEMINI_TTS_MODEL || MODELO_TTS_PADRAO,
             voz: env.GEMINI_TTS_VOICE || VOZ_TTS_PADRAO,
+            modeloVisao: env.GEMINI_VISION_MODEL || MODELO_VISAO_PADRAO,
           })
         : null;
     default:

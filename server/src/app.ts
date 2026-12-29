@@ -16,6 +16,7 @@ import { budgetsRouter } from "./routes/budgets.js";
 import { goalsRouter } from "./routes/goals.js";
 import { purchaseProjectsRouter } from "./routes/purchaseProjects.js";
 import { periodPlansRouter } from "./routes/periodPlans.js";
+import { groceryListsRouter, groceryPhotoRouter } from "./routes/groceryLists.js";
 import { debtsRouter } from "./routes/debts.js";
 import { tagsRouter } from "./routes/tags.js";
 import { uploadRouter, attachmentsRouter } from "./routes/attachments.js";
@@ -70,6 +71,9 @@ export function createApp() {
   // e o texto dos artigos pode passar de 100 KB (o router tem o próprio express.json)
   app.use("/api/admin/educacao", adminEducacaoRouter);
 
+  // Compras de mercado: foto da etiqueta no corpo cru (lida pela IA e descartada), antes do express.json()
+  app.use("/api/grocery-lists/read-photo", groceryPhotoRouter);
+
   app.use(express.json({ limit: "100kb" }));
 
   // Informa ao frontend quais opções de login estão ligadas
@@ -90,6 +94,7 @@ export function createApp() {
   app.use("/api/goals", goalsRouter);
   app.use("/api/purchase-projects", purchaseProjectsRouter);
   app.use("/api/period-plans", periodPlansRouter);
+  app.use("/api/grocery-lists", groceryListsRouter);
   app.use("/api/debts", debtsRouter);
   app.use("/api/tags", tagsRouter);
   app.use("/api/attachments", attachmentsRouter);
