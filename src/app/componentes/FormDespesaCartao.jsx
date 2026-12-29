@@ -53,11 +53,21 @@ function compraOriginal(parcelasSalvas, cartao) {
   };
 }
 
+// A compra tem parcela com valor ajustado à mão? (dividir o total de novo daria outros valores)
+function temAjusteManual(parcelasSalvas) {
+  if (parcelasSalvas.length < 2) return false;
+  const centavos = parcelasSalvas.map((p) => Math.round(Number(p.amount) * 100));
+  if ((parcelasSalvas[0].installmentNumber ?? 1) > 1) return centavos.some((c) => c !== centavos.at(-1));
+  const { primeira, demais } = valorParcela(centavos.reduce((s, c) => s + c, 0) / 100, centavos.length);
+  return centavos.some((c, i) => c !== Math.round((i === 0 ? primeira : demais) * 100));
+}
+
 // Compra no cartão de crédito: à vista ou parcelada (até 24x).
 // purchaseId = null cria; com purchaseId edita a compra inteira (todas as parcelas).
 // cartaoInicial: já vem escolhido (ex.: aberto pela tela da fatura).
 // emAndamentoInicial: abre com "Compra já em andamento" ligado (parcelados de antes do app).
-function FormDespesaCartao({ purchaseId = null, cartaoInicial = "", parcelasIniciais = 1, emAndamentoInicial = false, onFechar, onSalvo }) {
+// parcelaId: parcela aberta pela fatura; mostra "Valor desta parcela" para ajustar só ela (ex.: centavos do banco).
+function FormDespesaCartao({ purchaseId = null, parcelaId = null, cartaoInicial = "", parcelasIniciais = 1, emAndamentoInicial = false, onFechar, onSalvo }) {
   const editando = Boolean(purchaseId);
   const [carregando, setCarregando] = useState(true);
   const [cartoes, setCartoes] = useState([]);
@@ -94,6 +104,9 @@ function FormDespesaCartao({ purchaseId = null, cartaoInicial = "", parcelasInic
   const [apagando, setApagando] = useState(false);
   const [compraCarregada, setCompraCarregada] = useState(null);
   const [estornando, setEstornando] = useState(false);
+  const [valorParcelaCampo, setValorParcelaCampo] = useState("");
+  const [erroParcela, setErroParcela] = useState("");
+  const [ajustandoParcela, setAjustandoParcela] = useState(false);
 
   useEffect(() => {
     const pedidos = [api("/cards"), api("/categories?type=EXPENSE"), api("/tags")];
@@ -111,6 +124,8 @@ function FormDespesaCartao({ purchaseId = null, cartaoInicial = "", parcelasInic
             categoryId: primeira.category?.id ?? null,
             installments: compra.installments,
           });
+          const aberta = compra.installments.find((p) => p.id === parcelaId);
+          if (aberta) setValorParcelaCampo(paraCampo(aberta.amount));
           const original = compraOriginal(compra.installments, listaCartoes.find((c) => c.id === primeira.account.id));
           setCartaoId(primeira.account.id);
           setValor(paraCampo(original.total.toFixed(2)));
@@ -152,7 +167,7 @@ function FormDespesaCartao({ purchaseId = null, cartaoInicial = "", parcelasInic
       })
       .catch((e) => setErro(e.message))
       .finally(() => setCarregando(false));
-  }, [purchaseId]);
+  }, [purchaseId, parcelaId]);
 
   const cartao = cartoes.find((c) => c.id === cartaoId);
   const subcategorias = filhasDe(categorias, categoriaId);
@@ -171,6 +186,24 @@ function FormDespesaCartao({ purchaseId = null, cartaoInicial = "", parcelasInic
   const faturaAutomatica = andamento ? faturaDeHoje : fatura;
   const faturaFinal = faturaPermitida(faturaEscolhida, faturaAutomatica) ? faturaEscolhida : faturaAutomatica;
   const faturaManual = Boolean(faturaFinal) && faturaFinal !== faturaAutomatica;
+
+  // Parcela aberta pela fatura (só em compra parcelada)
+  const parcelaAberta = compraCarregada?.installments.find((p) => p.id === parcelaId && (p.installmentTotal ?? 1) > 1) ?? null;
+  const ajustada = compraCarregada ? temAjusteManual(compraCarregada.installments) : false;
+
+  async function ajustarParcela() {
+    const novo = paraApi(valorParcelaCampo);
+    if (!novo || Number(novo) <= 0) return setErroParcela("Digite um valor maior que zero.");
+    setErroParcela("");
+    setAjustandoParcela(true);
+    try {
+      const salvo = await api(`/card-expenses/${purchaseId}/installments/${parcelaAberta.id}`, enviarJson("PATCH", { amount: novo }));
+      onSalvo(salvo);
+    } catch (falha) {
+      setErroParcela(errosPorCampo(falha).amount ?? falha.message);
+      setAjustandoParcela(false);
+    }
+  }
 
   function mudarParcelas(n) {
     setParcelas(n);
@@ -292,6 +325,38 @@ function FormDespesaCartao({ purchaseId = null, cartaoInicial = "", parcelasInic
           erro={erros.amount}
           className="[&_input]:text-2xl [&_input]:font-bold"
         />
+
+        {ajustada && (
+          <p className="-mt-3 text-sm text-amber-700">
+            Esta compra tem parcela com valor ajustado à mão. Se mudar o valor total, a data, a fatura ou as parcelas, a compra é dividida de novo e o ajuste se perde.
+          </p>
+        )}
+
+        {parcelaAberta && (
+          <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
+            <Campo
+              label={`Valor desta parcela (${parcelaAberta.installmentNumber}/${parcelaAberta.installmentTotal}) (R$)`}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="0,00"
+              value={valorParcelaCampo}
+              onChange={(e) => setValorParcelaCampo(mascarar(e.target.value))}
+              erro={erroParcela}
+            />
+            <p className="text-sm text-slate-500">
+              Use para acertar os centavos com o banco (ex.: o banco cobrou R$ 300,31 e o app dividiu R$ 300,32). Só esta parcela muda; as outras faturas ficam
+              iguais e o total da compra passa a ser a soma das parcelas.
+            </p>
+            <button
+              type="button"
+              onClick={ajustarParcela}
+              disabled={ajustandoParcela}
+              className="flex min-h-11 w-full items-center justify-center rounded-full border border-primary px-5 font-bold text-primary transition hover:bg-soft disabled:opacity-60 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
+            >
+              {ajustandoParcela ? "Salvando..." : "Ajustar só esta parcela"}
+            </button>
+          </div>
+        )}
 
         <Campo
           label="Descrição"

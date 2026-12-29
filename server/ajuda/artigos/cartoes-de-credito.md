@@ -3,7 +3,7 @@ titulo: Cartões de crédito
 categoria: Cartões de crédito
 ordem: 7
 resumo: Fechamento, vencimento, em qual fatura cai cada compra, parcelas e como pagar a fatura.
-palavras: aviso de vencimento, alerta de fatura, lembrete, editar compra fatura paga, tag não salva, cartão, cartao de credito, fatura, limite, fechamento, vencimento, melhor dia de compra, parcela, parcelado, compra em andamento, pagar fatura, desfazer pagamento, despesa cartão, subcategoria, tags, observações, anexo, ignorar
+palavras: aviso de vencimento, alerta de fatura, lembrete, editar compra fatura paga, tag não salva, cartão, cartao de credito, fatura, limite, fechamento, vencimento, melhor dia de compra, parcela, parcelado, compra em andamento, ajustar parcela, valor da parcela, centavos, diferença de centavos, bater com o banco, pagar fatura, desfazer pagamento, despesa cartão, subcategoria, tags, observações, anexo, ignorar
 relacionados: lancamentos, alertas-por-email, transferencias, orcamentos, perguntas-frequentes, campos-extras-do-lancamento, calendario
 ---
 
@@ -47,6 +47,18 @@ Tags, observações e as opções de ignorar valem para **todas as parcelas**. V
 > A compra no cartão **não tem** multicategorias nem encargos/desconto: o valor é dividido igualmente entre as parcelas, como no banco. Juros do cartão, lance como outra compra (ex.: "Juros do cartão"). Também não tem "Ignorar nos totais" nem "Não efetivar automaticamente".
 
 A fatura aparece no [Calendário](artigo:calendario) no dia do vencimento.
+
+## Ajustar o valor de uma parcela (centavos diferentes do banco)
+
+Às vezes o banco divide os centavos de outro jeito. Exemplo: compra de R$ 600,64 em 2x. O app lança 2x de **R$ 300,32**, mas o banco cobrou a 2/2 de **R$ 300,31**. Para acertar só essa parcela:
+
+1. Abra a **fatura** em que está a parcela e toque na compra.
+2. No campo **Valor desta parcela**, digite o valor que veio no banco (ex.: 300,31).
+3. Toque em **Ajustar só esta parcela**.
+
+Só essa parcela muda. As outras parcelas e as outras faturas ficam iguais, e o **total da compra** passa a ser a soma das parcelas (no exemplo, R$ 600,63). Quem tem acesso **somente leitura** não pode ajustar. Se a fatura da parcela já tem pagamento, toque em **Desfazer pagamento** antes.
+
+> Depois do ajuste, mudar só descrição, categoria, tags ou observações mantém o valor ajustado. Mas se você mudar o **valor total**, a **data**, a **fatura** ou o **nº de parcelas**, a compra é dividida de novo e o ajuste feito à mão se perde. O app avisa isso na tela de edição.
 
 ## Compra parcelada que já estava em andamento
 
