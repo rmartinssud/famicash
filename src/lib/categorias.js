@@ -18,3 +18,7 @@ export function comSubcategorias(lista, tipo) {
 
 // Nome de uma categoria vinda da API (com "parent" quando é subcategoria)
 export const nomeCategoria = (c) => (c ? (c.parent ? `${c.parent.name} › ${c.name}` : c.name) : "Sem categoria");
+
+// Junta uma categoria recém-criada à lista, mantendo a ordem alfabética (como vem da API)
+export const comNovaCategoria = (lista, nova) =>
+  [...lista.filter((c) => c.id !== nova.id), nova].sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));

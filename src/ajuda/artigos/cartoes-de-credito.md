@@ -27,7 +27,7 @@ Se precisar, você pode **escolher a fatura manualmente** no formulário da comp
 ## Lançar uma compra no cartão
 
 1. Toque no botão **+** e escolha **Despesa cartão**.
-2. Preencha **Descrição**, **Valor total (R$)**, **Data da compra**, **Cartão** e **Categoria**.
+2. Preencha **Descrição**, **Valor total (R$)**, **Data da compra**, **Cartão** e **Categoria** (não achou a categoria? Toque no **+** ao lado dela para criar na hora).
 3. Em **Parcelas**, escolha de **1x a 24x**.
 4. Toque em **Salvar compra**.
 

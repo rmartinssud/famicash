@@ -31,7 +31,7 @@ Use o seletor de mês para ver outro mês. Em **Filtrar lançamentos** você pod
    - **Valor**.
    - **Data (vencimento)**: o dia em que vence ou venceu.
    - **Efetivada**: ligue se já foi paga (ou recebida). Desligado, o lançamento fica **pendente** e não mexe no saldo.
-   - **Categoria**: escolha uma, ou toque no **+** ao lado para criar uma nova ali mesmo.
+   - **Categoria**: escolha uma, ou toque no **+** ao lado para criar uma nova ali mesmo. Ela já vem escolhida e o resto do formulário não muda. Veja [Categorias](artigo:categorias).
    - **Conta**: de onde sai ou para onde entra o dinheiro.
    - **Observações**, se quiser.
 4. Toque em **Salvar**.

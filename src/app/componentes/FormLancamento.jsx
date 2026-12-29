@@ -12,7 +12,6 @@ import {
   FaTags,
   FaChevronDown,
   FaChevronRight,
-  FaPlus,
   FaCalendarPlus,
   FaPercent,
   FaNoteSticky,
@@ -33,11 +32,11 @@ import CamposDivisao from "./CamposDivisao.jsx";
 import CampoAnexos from "./CampoAnexos.jsx";
 import BotaoApagar from "./BotaoApagar.jsx";
 import Alerta from "../../auth/Alerta.jsx";
-import { FormCategoria } from "../Categorias.jsx";
+import BotaoNovaCategoria from "./BotaoNovaCategoria.jsx";
 import { api, enviarJson, errosPorCampo, formatarReais } from "../../lib/api.js";
 import { mascarar, paraApi, paraCampo, centavosDe } from "../../lib/dinheiro.js";
 import { dataLocal, hoje, nomeDoMes } from "../../lib/datas.js";
-import { principais, filhasDe, comSubcategorias } from "../../lib/categorias.js";
+import { principais, filhasDe, comSubcategorias, comNovaCategoria } from "../../lib/categorias.js";
 import { enviarAnexo } from "../../lib/anexos.js";
 
 // Cores do tipo (as mesmas da lista: despesa vermelha, receita verde, transferência âmbar)
@@ -232,7 +231,6 @@ function FormReceitaDespesa({ lancamento, tipo, onFechar, onSalvo }) {
   const [categorias, setCategorias] = useState([]);
   const [tags, setTags] = useState([]);
   const [escolhendoTags, setEscolhendoTags] = useState(false);
-  const [novaCategoria, setNovaCategoria] = useState(false);
   const [erros, setErros] = useState({});
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
@@ -258,20 +256,11 @@ function FormReceitaDespesa({ lancamento, tipo, onFechar, onSalvo }) {
   const opcoesConta = contas.filter((c) => c.type !== "CREDIT_CARD" || c.id === lancamento?.account.id);
   const tagsEscolhidas = tags.filter((t) => tagIds.includes(t.id));
 
-  // Depois de criar uma categoria pelo "+", ela já vem escolhida
-  async function categoriaCriada() {
-    setNovaCategoria(false);
-    try {
-      const lista = await api("/categories");
-      const nova = lista.find((c) => c.type === tipo && !categorias.some((x) => x.id === c.id));
-      setCategorias(lista);
-      if (nova && !nova.parentId) {
-        setCategoriaId(nova.id);
-        setSubcategoriaId("");
-      }
-    } catch (e) {
-      setErro(e.message);
-    }
+  // Depois de criar uma categoria pelo "+", ela entra na lista e já vem escolhida (o resto do formulário fica igual)
+  function categoriaCriada(nova) {
+    setCategorias((lista) => comNovaCategoria(lista, nova));
+    setCategoriaId(nova.id);
+    setSubcategoriaId("");
   }
 
   const numVezes = Number(vezes);
@@ -552,16 +541,7 @@ function FormReceitaDespesa({ lancamento, tipo, onFechar, onSalvo }) {
               rotulo="Categoria"
               idCampo={id("categoria")}
               erro={erros.categoryId}
-              acao={
-                <button
-                  type="button"
-                  onClick={() => setNovaCategoria(true)}
-                  aria-label="Criar categoria"
-                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg text-slate-600 transition hover:bg-soft focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
-                >
-                  <FaPlus aria-hidden="true" />
-                </button>
-              }
+              acao={<BotaoNovaCategoria tipo={tipo} onCriada={categoriaCriada} />}
             >
               <SelectLimpo
                 id={id("categoria")}
@@ -810,7 +790,6 @@ function FormReceitaDespesa({ lancamento, tipo, onFechar, onSalvo }) {
         )}
       </form>
 
-      {novaCategoria && <FormCategoria tipoInicial={tipo} onFechar={() => setNovaCategoria(false)} onSalvo={categoriaCriada} />}
       {escolhendoTags && (
         <SeletorTags
           tags={tags}

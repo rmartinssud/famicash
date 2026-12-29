@@ -47,7 +47,9 @@ function GradeOpcoes({ legenda, nome, opcoes, valor, onMudar, erro, renderizar }
 
 // Janela para criar ou editar uma categoria.
 // pai: cria uma subcategoria dentro dela (mesmo tipo; a cor e o ícone começam iguais aos da pai).
-function FormCategoria({ categoria, tipoInicial, pai = null, onFechar, onSalvo }) {
+// tipoFixo: o tipo vem de quem abriu (ex.: o "+" do formulário de lançamento) e não aparece para trocar.
+// onSalvo recebe a categoria criada/alterada (resposta da API); ao apagar, recebe nada.
+function FormCategoria({ categoria, tipoInicial, pai = null, tipoFixo = false, onFechar, onSalvo }) {
   const editando = Boolean(categoria);
   const [nome, setNome] = useState(categoria?.name ?? "");
   const [tipo, setTipo] = useState(categoria?.type ?? pai?.type ?? tipoInicial);
@@ -64,15 +66,18 @@ function FormCategoria({ categoria, tipoInicial, pai = null, onFechar, onSalvo }
 
   async function salvar(e) {
     e.preventDefault();
+    // Aberta de dentro de outro formulário (o do lançamento): o envio não pode chegar nele
+    e.stopPropagation();
     if (!nome.trim()) return setErros({ name: "Dê um nome para a categoria." });
     setErros({});
     setErro("");
     const corpo = { name: nome.trim(), color: cor, icon: icone };
     setSalvando(true);
     try {
-      if (editando) await api(`/categories/${categoria.id}`, enviarJson("PATCH", corpo));
-      else await api("/categories", enviarJson("POST", { ...corpo, type: tipo, ...(pai ? { parentId: pai.id } : {}) }));
-      onSalvo();
+      const salva = editando
+        ? await api(`/categories/${categoria.id}`, enviarJson("PATCH", corpo))
+        : await api("/categories", enviarJson("POST", { ...corpo, type: tipo, ...(pai ? { parentId: pai.id } : {}) }));
+      onSalvo(salva);
     } catch (falha) {
       setErros(errosPorCampo(falha));
       setErro(falha.message);
@@ -101,9 +106,9 @@ function FormCategoria({ categoria, tipoInicial, pai = null, onFechar, onSalvo }
           <p className="rounded-2xl bg-soft p-3 text-sm text-primary-dark">
             Subcategoria de <strong>{pai.name}</strong>.
           </p>
-        ) : editando ? (
+        ) : editando || tipoFixo ? (
           <p className="rounded-2xl bg-soft p-3 text-sm text-primary-dark">
-            Categoria de <strong>{tipo === "INCOME" ? "receita" : "despesa"}</strong>. O tipo não pode ser alterado.
+            Categoria de <strong>{tipo === "INCOME" ? "receita" : "despesa"}</strong>.{editando && " O tipo não pode ser alterado."}
           </p>
         ) : (
           <Alternador legenda="Tipo" nome="tipo-categoria" opcoes={tiposCategoria} valor={tipo} onMudar={setTipo} />

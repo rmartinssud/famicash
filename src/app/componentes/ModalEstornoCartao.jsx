@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import Modal from "./Modal.jsx";
 import CampoSelect from "./CampoSelect.jsx";
+import BotaoNovaCategoria from "./BotaoNovaCategoria.jsx";
 import BotaoApagar from "./BotaoApagar.jsx";
 import Campo from "../../auth/Campo.jsx";
 import BotaoEnviar from "../../auth/BotaoEnviar.jsx";
@@ -9,7 +10,7 @@ import { api, enviarJson, errosPorCampo, formatarReais } from "../../lib/api.js"
 import { mascarar, paraApi, paraCampo } from "../../lib/dinheiro.js";
 import { dataLocal, hoje, nomeDoMes, somarMes } from "../../lib/datas.js";
 import { faturaAtual } from "../../lib/cartoes.js";
-import { filhasDe, principais } from "../../lib/categorias.js";
+import { filhasDe, principais, comNovaCategoria } from "../../lib/categorias.js";
 
 // Estorno / reembolso de uma compra no cartão de crédito.
 // Entra como crédito na fatura escolhida (valor negativo), abatendo o total e liberando o limite.
@@ -196,6 +197,18 @@ function ModalEstornoCartao({ compra = null, estorno = null, cartao = null, fatu
         <div className="grid grid-cols-2 gap-3">
           <CampoSelect
             label="Categoria"
+            className="min-w-0"
+            acao={
+              <BotaoNovaCategoria
+                tipo="EXPENSE"
+                onCriada={(nova) => {
+                  // Entra na lista e já vem escolhida; o resto do formulário fica igual
+                  setCategorias((lista) => comNovaCategoria(lista, nova));
+                  setCategoriaId(nova.id);
+                  setSubcategoriaId("");
+                }}
+              />
+            }
             value={categoriaId}
             onChange={(e) => {
               setCategoriaId(e.target.value);
@@ -212,6 +225,7 @@ function ModalEstornoCartao({ compra = null, estorno = null, cartao = null, fatu
           </CampoSelect>
           <CampoSelect
             label="Subcategoria"
+            className="min-w-0"
             value={subcategoriaId}
             disabled={subcategorias.length === 0}
             onChange={(e) => setSubcategoriaId(e.target.value)}
