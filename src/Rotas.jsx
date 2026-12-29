@@ -23,6 +23,8 @@ const OrcamentosArquivados = lazy(() => import("./app/OrcamentosArquivados.jsx")
 const Objetivos = lazy(() => import("./app/Objetivos.jsx"));
 const ObjetivoDetalhes = lazy(() => import("./app/ObjetivoDetalhes.jsx"));
 const ProjetosCompra = lazy(() => import("./app/ProjetosCompra.jsx"));
+const ComprasMercado = lazy(() => import("./app/ComprasMercado.jsx"));
+const ListaMercado = lazy(() => import("./app/ListaMercado.jsx"));
 const Planejamento = lazy(() => import("./app/Planejamento.jsx"));
 const PlanejamentoDetalhes = lazy(() => import("./app/PlanejamentoDetalhes.jsx"));
 const Dividas = lazy(() => import("./app/Dividas.jsx"));
@@ -87,6 +89,8 @@ function Rotas() {
           <Route path="/app/objetivos" element={<RotaProtegida><Objetivos /></RotaProtegida>} />
           <Route path="/app/objetivos/:id" element={<RotaProtegida><ObjetivoDetalhes /></RotaProtegida>} />
           <Route path="/app/projetos-de-compra" element={<RotaProtegida><ProjetosCompra /></RotaProtegida>} />
+          <Route path="/app/compras-de-mercado" element={<RotaProtegida><ComprasMercado /></RotaProtegida>} />
+          <Route path="/app/compras-de-mercado/:id" element={<RotaProtegida><ListaMercado /></RotaProtegida>} />
           <Route path="/app/planejamento" element={<RotaProtegida><Planejamento /></RotaProtegida>} />
           <Route path="/app/planejamento/:id" element={<RotaProtegida><PlanejamentoDetalhes /></RotaProtegida>} />
           <Route path="/app/dividas" element={<RotaProtegida><Dividas /></RotaProtegida>} />

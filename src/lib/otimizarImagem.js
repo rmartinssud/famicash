@@ -121,3 +121,23 @@ export async function otimizarImagem(arquivo) {
     imagem?.close?.();
   }
 }
+
+// Compras de mercado: foto da etiqueta reduzida para a IA ler (lado maior 1024 px, JPEG 0,8).
+// Bem menor que o anexo (a etiqueta continua legível) e mais barata para a IA. Nada é guardado.
+// Se o navegador não abrir a foto (HEIC no Chrome), manda o original (o servidor aceita até 6 MB).
+export async function reduzirParaLeitura(arquivo, lado = 1024, qualidade = 0.8) {
+  let imagem;
+  try {
+    imagem = await abrirNoNavegador(arquivo);
+    const largura = imagem.width ?? imagem.naturalWidth;
+    const altura = imagem.height ?? imagem.naturalHeight;
+    if (!largura || !altura) return arquivo;
+    const alvo = dimensoesAlvo(largura, altura, lado);
+    const blob = await codificadorCanvas(imagem)(alvo.largura, alvo.altura, qualidade);
+    return blob && blob.size > 0 ? blob : arquivo;
+  } catch {
+    return arquivo;
+  } finally {
+    imagem?.close?.();
+  }
+}
