@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { FaChevronDown, FaChevronRight, FaRotateLeft, FaTags } from "react-icons/fa6";
 import Modal from "./Modal.jsx";
 import CampoSelect from "./CampoSelect.jsx";
+import BotaoNovaCategoria from "./BotaoNovaCategoria.jsx";
 import BotaoApagar from "./BotaoApagar.jsx";
 import Interruptor from "./Interruptor.jsx";
 import SeletorFatura from "./SeletorFatura.jsx";
@@ -16,7 +17,7 @@ import { api, enviarJson, errosPorCampo, formatarReais } from "../../lib/api.js"
 import { mascarar, paraApi, paraCampo } from "../../lib/dinheiro.js";
 import { dataLocal, hoje, nomeDoMes, somarMes } from "../../lib/datas.js";
 import { faturaAtual, faturaPermitida, mesDaFatura, mesesEntre, somarMesesNaData, vencimentoCurto } from "../../lib/cartoes.js";
-import { principais, filhasDe } from "../../lib/categorias.js";
+import { principais, filhasDe, comNovaCategoria } from "../../lib/categorias.js";
 import { enviarAnexo } from "../../lib/anexos.js";
 
 const PARCELAS = Array.from({ length: 24 }, (_, i) => i + 1);
@@ -371,6 +372,18 @@ function FormDespesaCartao({ purchaseId = null, parcelaId = null, cartaoInicial 
         <div className="grid grid-cols-2 gap-3">
           <CampoSelect
             label="Categoria"
+            className="min-w-0"
+            acao={
+              <BotaoNovaCategoria
+                tipo="EXPENSE"
+                onCriada={(nova) => {
+                  // Entra na lista e já vem escolhida; o resto do formulário fica igual
+                  setCategorias((lista) => comNovaCategoria(lista, nova));
+                  setCategoriaId(nova.id);
+                  setSubcategoriaId("");
+                }}
+              />
+            }
             value={categoriaId}
             onChange={(e) => {
               setCategoriaId(e.target.value);
@@ -387,6 +400,7 @@ function FormDespesaCartao({ purchaseId = null, parcelaId = null, cartaoInicial 
           </CampoSelect>
           <CampoSelect
             label="Subcategoria"
+            className="min-w-0"
             value={subcategoriaId}
             disabled={subcategorias.length === 0}
             onChange={(e) => setSubcategoriaId(e.target.value)}

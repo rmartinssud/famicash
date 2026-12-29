@@ -64,6 +64,14 @@ categoriesRouter.post("/", validateBody(novaCategoria), async (req, res) => {
     const erro = await conferirPai(req, d.parentId, d.type);
     if (erro) return res.status(400).json({ error: erro, detalhes: { parentId: [erro] } });
   }
+  // Nome repetido (sem diferenciar maiúsculas) no mesmo tipo e no mesmo nível: recusa com mensagem clara
+  const repetida = await prisma.category.findFirst({
+    where: { ...scope(req), type: d.type, parentId: d.parentId ?? null, name: { equals: d.name, mode: "insensitive" } },
+  });
+  if (repetida) {
+    const erro = "Já existe uma categoria com esse nome.";
+    return res.status(409).json({ error: erro, detalhes: { name: [erro] } });
+  }
   const categoria = await prisma.category.create({ data: { ...scope(req), ...req.body } });
   res.status(201).json(serializar(categoria));
 });
