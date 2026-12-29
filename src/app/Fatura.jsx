@@ -122,6 +122,7 @@ function Fatura() {
   const [erro, setErro] = useState("");
   const [pagando, setPagando] = useState(false);
   const [compra, setCompra] = useState(null); // "nova", "andamento" (parcelado de antes do app) ou purchaseId
+  const [parcelaId, setParcelaId] = useState(null); // parcela clicada na fatura (para ajustar só ela)
   const [estorno, setEstorno] = useState(null);
   const [pagamento, setPagamento] = useState(null);
 
@@ -227,7 +228,11 @@ function Fatura() {
                   {podeEditar ? (
                     <button
                       type="button"
-                      onClick={() => (Number(l.amount) < 0 ? setEstorno(l) : setCompra(l.purchaseId))}
+                      onClick={() => {
+                        if (Number(l.amount) < 0) return setEstorno(l);
+                        setParcelaId(l.id);
+                        setCompra(l.purchaseId);
+                      }}
                       aria-label={`${Number(l.amount) < 0 ? "Editar estorno" : "Editar compra"} ${l.description}, ${formatarReais(l.amount)}`}
                       className={`${classeLinha} transition hover:bg-soft focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30`}
                     >
@@ -300,6 +305,7 @@ function Fatura() {
       {compra && (
         <FormDespesaCartao
           purchaseId={compra === "nova" || compra === "andamento" ? null : compra}
+          parcelaId={compra === "nova" || compra === "andamento" ? null : parcelaId}
           cartaoInicial={id}
           parcelasIniciais={compra === "andamento" ? 2 : 1}
           emAndamentoInicial={compra === "andamento"}

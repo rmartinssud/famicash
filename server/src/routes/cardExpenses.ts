@@ -9,7 +9,7 @@ import { valorPositivo, dataSchema, mesSchema, somarMeses, partesLocais } from "
 import { dividirParcelas, faturaAtual, mesDaFatura, somarMesesNaData } from "../services/cartoes.js";
 import { incluir, serializar, faturasComPagamento } from "../services/lancamentos.js";
 import { apagarArquivos } from "../services/armazenamento.js";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 
 export const cardExpensesRouter = Router();
 
@@ -216,13 +216,17 @@ async function atualizarSoDetalhes(req: Request, d: Compra): Promise<Erro | { pu
   const fatura = faturaInicial(d, r);
   if ("error" in fatura) return null;
   const novas = montarParcelas(req, d, fatura.mes, purchaseId);
+  // Parcela com valor ajustado à mão (PATCH .../installments/:id): o total continua o mesmo,
+  // só os centavos estão distribuídos de outro jeito. Nesse caso os valores salvos são mantidos.
+  const somar = (lista: { amount: Prisma.Decimal }[]) => lista.reduce((s, p) => s.plus(p.amount), new Prisma.Decimal(0));
+  const mesmoTotal = somar(novas).equals(somar(existentes));
   const igual =
     novas.length === existentes.length &&
+    mesmoTotal &&
     novas.every((p, i) => {
       const e = existentes[i];
       return (
         e.accountId === p.accountId &&
-        e.amount.equals(p.amount) &&
         e.invoiceMonth === p.invoiceMonth &&
         diaLocal(e.date) === diaLocal(p.date) &&
         e.installmentNumber === p.installmentNumber &&
@@ -288,6 +292,28 @@ cardExpensesRouter.put("/:purchaseId", validateBody(compra), async (req, res) =>
     await criarParcelas(tx, novas, tagIds, anexos);
   });
   res.json(await devolverCompra(req, atual.purchaseId));
+});
+
+// PATCH /api/card-expenses/:purchaseId/installments/:id → ajusta o valor de UMA parcela
+// (ex.: o banco cobrou 300,31 na 2/2 e o app dividiu 300,32). As outras parcelas e faturas não mudam;
+// o total da compra é a soma das parcelas, então passa a ser o novo total.
+// Editar a compra inteira depois (valor total/parcelas) divide de novo e perde o ajuste.
+const ajusteParcela = z.object({ amount: valorPositivo });
+
+cardExpensesRouter.patch("/:purchaseId/installments/:id", validateBody(ajusteParcela), async (req, res) => {
+  const { amount } = req.body as z.infer<typeof ajusteParcela>;
+  const purchaseId = String(req.params.purchaseId);
+  const parcela = await prisma.transaction.findFirst({
+    where: { id: String(req.params.id), ...scope(req), purchaseId, type: "EXPENSE", invoiceMonth: { not: null }, amount: { gt: 0 } },
+  });
+  if (!parcela) return res.status(404).json({ error: "Parcela não encontrada." });
+  if ((parcela.installmentTotal ?? 1) < 2) {
+    return res.status(400).json({ error: "Esta compra é à vista. Edite o valor total da compra." });
+  }
+  const travadas = await faturasComPagamento(scope(req).householdId, parcela.accountId, [parcela.invoiceMonth!]);
+  if (travadas.length) return res.status(409).json({ error: "Esta parcela está numa fatura que já tem pagamento. Desfaça o pagamento antes." });
+  await prisma.transaction.update({ where: { id: parcela.id }, data: { amount } });
+  res.json(await devolverCompra(req, purchaseId));
 });
 
 // DELETE /api/card-expenses/:purchaseId → apaga a compra e todas as parcelas
