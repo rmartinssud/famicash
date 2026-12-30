@@ -25,7 +25,20 @@ export type DadosEtiqueta = {
   nome: string | null; // "Arroz Tio João 5 kg"
   preco: string | null; // "27.90" (preço unitário ou por kg)
   unidade: string | null; // "kg", "un", "5 kg"
+  precoAtacado?: string | null; // "24.90": preço de cada unidade levando a quantidade mínima
+  qtdMinAtacado?: string | null; // "6": "a partir de 6 un"
 };
+
+// O que a IA tirou do cupom fiscal (fotos ou vídeo) para a conferência da compra
+export type ItemCupom = {
+  nome: string;
+  quantidade: string; // "2" ou "1.255" (kg)
+  precoUnitario: string | null; // "8.79"
+  total: string; // "17.58" (já com desconto do item, se houver)
+  itemId: string | null; // id do item da lista que é o mesmo produto (a IA casa os nomes), ou null
+};
+export type DadosCupom = { itens: ItemCupom[]; total: string | null };
+export type ArquivoIA = { dados: Buffer; mime: string };
 
 // ── Conversa com ferramentas (assistente do WhatsApp) ──
 // Formato neutro (não é o do Gemini): cada adaptador traduz para a API dele.
@@ -72,6 +85,8 @@ export interface ProvedorIA {
   lerComprovante(imagem: Buffer, mime: string, contexto: { hoje: string; categorias: string[]; legenda?: string }): Promise<DadosComprovante>;
   // Foto de etiqueta de preço (gôndola) ou do produto → nome, preço e unidade. Opcional.
   lerEtiqueta?(imagem: Buffer, mime: string): Promise<DadosEtiqueta>;
+  // Fotos (várias) ou um vídeo curto do cupom fiscal → itens e total, casando com os itens da lista. Opcional.
+  lerCupom?(arquivos: ArquivoIA[], itensDaLista: { id: string; nome: string }[]): Promise<DadosCupom>;
   // Texto → fala em pt-BR (nota de voz). Opcional: sem ela, o assistente responde só em texto.
   sintetizarFala?(texto: string, opcoes?: { sinal?: AbortSignal }): Promise<FalaSintetizada>;
 }
@@ -137,7 +152,7 @@ type OpcoesGemini = { modeloTts?: string; voz?: string; modeloVisao?: string };
 export const MODELO_VISAO_PADRAO = "gemini-flash-lite-latest";
 
 export function criarProvedorGemini(chave: string, modelo = MODELO_GEMINI_PADRAO, { modeloTts = MODELO_TTS_PADRAO, voz = VOZ_TTS_PADRAO, modeloVisao = MODELO_VISAO_PADRAO }: OpcoesGemini = {}): ProvedorIA {
-  async function gerar(partes: Record<string, unknown>[], esquema?: Record<string, unknown>, qualModelo = modelo) {
+  async function gerar(partes: Record<string, unknown>[], esquema?: Record<string, unknown>, qualModelo = modelo, tempo = 45_000) {
     const r = await fetch(`${URL_GEMINI}/${encodeURIComponent(qualModelo)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": chave },
@@ -148,7 +163,7 @@ export function criarProvedorGemini(chave: string, modelo = MODELO_GEMINI_PADRAO
           ...(esquema ? { responseMimeType: "application/json", responseSchema: esquema } : {}),
         },
       }),
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(tempo),
     });
     const corpo = (await r.json().catch(() => ({}))) as RespostaGemini;
     if (!r.ok) throw new ErroIA(corpo.error?.message ?? `Gemini respondeu ${r.status}`, r.status);
@@ -240,16 +255,20 @@ export function criarProvedorGemini(chave: string, modelo = MODELO_GEMINI_PADRAO
           nome: { type: "STRING", nullable: true, description: "Nome do produto com marca e tamanho, ex.: Arroz Tio João 5 kg" },
           preco: { type: "STRING", nullable: true, description: "Preço à vista do produto (ou por kg), só números com ponto: 27.90" },
           unidade: { type: "STRING", nullable: true, description: "kg quando o preço é por quilo; senão o tamanho/peso da embalagem (ex.: 1 L, 500 g) ou null" },
+          precoAtacado: { type: "STRING", nullable: true, description: "Preço de CADA unidade no atacado (ex.: 'a partir de 6 un R$ 24,90' → 24.90), ou null se não houver" },
+          qtdMinAtacado: { type: "STRING", nullable: true, description: "Quantidade mínima para o preço de atacado (ex.: 6), ou null" },
         },
-        required: ["nome", "preco", "unidade"],
+        required: ["nome", "preco", "unidade", "precoAtacado", "qtdMinAtacado"],
       };
       const texto = await gerar(
         [
           {
             text:
-              "Esta é uma foto tirada num supermercado do Brasil: a etiqueta de preço da prateleira ou o próprio produto. " +
+              "Esta é uma foto tirada num supermercado do Brasil: a etiqueta de preço da prateleira, a tela do consultor de preço (leitor de código de barras) ou o próprio produto. " +
               "Extraia o nome do produto e o preço. Se houver preço normal e preço promocional/clube, use o preço que qualquer cliente paga à vista. " +
               "Ignore preço por litro/kg de referência quando houver o preço da embalagem, exceto quando o produto é vendido a granel (aí use o preço por kg e unidade kg). " +
+              "Muitas etiquetas mostram também preço de atacado (ex.: 'a partir de 6 un R$ 24,90' ou 'leve 3 pague R$ X cada'): " +
+              "nesse caso preco = preço de 1 unidade, precoAtacado = preço de cada unidade no atacado e qtdMinAtacado = quantidade mínima. Se o atacado vier como total do pacote, divida pela quantidade. " +
               "Se não der para ler, use null.",
           },
           arquivo(imagem, mime),
@@ -264,6 +283,53 @@ export function criarProvedorGemini(chave: string, modelo = MODELO_GEMINI_PADRAO
         throw new ErroIA("Gemini devolveu um JSON inválido.");
       }
       return normalizarEtiqueta(bruto);
+    },
+    async lerCupom(arquivos, itensDaLista) {
+      const esquema = {
+        type: "OBJECT",
+        properties: {
+          itens: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                nome: { type: "STRING", description: "Descrição do item como está no cupom" },
+                quantidade: { type: "STRING", description: "Quantidade (ou peso em kg), números com ponto: 2 ou 1.255" },
+                precoUnitario: { type: "STRING", nullable: true, description: "Valor unitário, números com ponto" },
+                total: { type: "STRING", description: "Valor total do item já com desconto do item, números com ponto" },
+                itemId: { type: "STRING", nullable: true, description: "id do item da lista que é o MESMO produto, ou null" },
+              },
+              required: ["nome", "quantidade", "precoUnitario", "total", "itemId"],
+            },
+          },
+          total: { type: "STRING", nullable: true, description: "Valor total a pagar do cupom (depois dos descontos), números com ponto" },
+        },
+        required: ["itens", "total"],
+      };
+      const lista = itensDaLista.slice(0, 300).map((i) => `${i.id} = ${i.nome.slice(0, 80)}`).join("\n");
+      const texto = await gerar(
+        [
+          {
+            text:
+              "Você confere cupons fiscais (NFC-e / cupom de supermercado) do Brasil. O conteúdo pode vir em várias fotos (partes de um cupom comprido, em ordem, às vezes com trechos repetidos) ou num vídeo curto passando pelo cupom. " +
+              "Liste cada item cobrado UMA vez (não duplique trechos que aparecem em duas fotos), com quantidade, valor unitário e valor total do item. " +
+              "Desconto de um item específico: desconte no total daquele item. Itens cancelados no cupom não entram. Use o TOTAL a pagar do cupom (não subtotal nem troco). " +
+              "Para cada item, diga em itemId qual item da lista abaixo é o MESMO produto (nomes do cupom são abreviados: 'ARROZ T J 5KG' = 'Arroz Tio João'); se nenhum, null. Não use o mesmo itemId duas vezes, a não ser que o produto apareça em linhas separadas no cupom.\n" +
+              `Itens da lista (id = nome):\n${lista || "(lista vazia)"}`,
+          },
+          ...arquivos.map((a) => arquivo(a.dados, a.mime)),
+        ],
+        esquema,
+        modelo,
+        120_000,
+      );
+      let bruto: Record<string, unknown>;
+      try {
+        bruto = JSON.parse(texto.replace(/^```(?:json)?|```$/g, "").trim());
+      } catch {
+        throw new ErroIA("Gemini devolveu um JSON inválido.");
+      }
+      return normalizarCupom(bruto, new Set(itensDaLista.map((i) => i.id)));
     },
     async lerComprovante(imagem, mime, { hoje, categorias, legenda }) {
       const esquema = {
@@ -311,14 +377,38 @@ export function criarProvedorGemini(chave: string, modelo = MODELO_GEMINI_PADRAO
 }
 
 // Limpa o que a IA devolveu (preço "27,90" → "27.90"; textos vazios → null)
+const txtIA = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+// "R$ 7,49" / 7.49 → "7.49" (ou null)
+function valorIA(v: unknown): string | null {
+  const p = typeof v === "string" || typeof v === "number" ? String(v).replace(/[^\d,.]/g, "").replace(",", ".") : null;
+  return p && /^\d{1,8}(\.\d{1,2})?$/.test(p) && Number(p) > 0 ? Number(p).toFixed(2) : null;
+}
+// Quantidade: até 3 casas, > 0 (ou null)
+function qtdIA(v: unknown): string | null {
+  const p = typeof v === "string" || typeof v === "number" ? String(v).replace(/[^\d,.]/g, "").replace(",", ".") : null;
+  if (!p || !/^\d{1,4}(\.\d+)?$/.test(p) || Number(p) <= 0) return null;
+  return String(Math.round(Number(p) * 1000) / 1000);
+}
+
 export function normalizarEtiqueta(bruto: Record<string, unknown>): DadosEtiqueta {
-  const txt = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
-  const p = typeof bruto.preco === "string" || typeof bruto.preco === "number" ? String(bruto.preco).replace(/[^\d,.]/g, "").replace(",", ".") : null;
-  return {
-    nome: txt(bruto.nome, 80),
-    preco: p && /^\d{1,8}(\.\d{1,2})?$/.test(p) && Number(p) > 0 ? Number(p).toFixed(2) : null,
-    unidade: txt(bruto.unidade, 20),
-  };
+  const preco = valorIA(bruto.preco);
+  let atacado = valorIA(bruto.precoAtacado);
+  let minimo = qtdIA(bruto.qtdMinAtacado);
+  // Atacado só vale com os dois, mínimo de 2 un e mais barato que o unitário
+  if (!atacado || !minimo || Number(minimo) < 2 || (preco && Number(atacado) >= Number(preco))) atacado = minimo = null;
+  return { nome: txtIA(bruto.nome, 80), preco, unidade: txtIA(bruto.unidade, 20), precoAtacado: atacado, qtdMinAtacado: minimo };
+}
+
+export function normalizarCupom(bruto: Record<string, unknown>, idsValidos: Set<string>): DadosCupom {
+  const itens: ItemCupom[] = [];
+  for (const b of Array.isArray(bruto.itens) ? (bruto.itens as Record<string, unknown>[]).slice(0, 400) : []) {
+    const nome = txtIA(b?.nome, 80);
+    const total = valorIA(b?.total);
+    if (!nome || !total) continue;
+    const id = typeof b.itemId === "string" && idsValidos.has(b.itemId) ? b.itemId : null;
+    itens.push({ nome, quantidade: qtdIA(b.quantidade) ?? "1", precoUnitario: valorIA(b.precoUnitario), total, itemId: id });
+  }
+  return { itens, total: valorIA(bruto.total) };
 }
 
 // ── Escolha do provedor ───────────────────────

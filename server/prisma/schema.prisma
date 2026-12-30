@@ -1308,6 +1308,9 @@ model GroceryList {
   finishedAt    DateTime?
   // Despesa criada ao finalizar (opcional; sem FK: apagar o lançamento não mexe na lista)
   transactionId String?
+  // Conferência do cupom fiscal: só o resumo da comparação (fotos/vídeo nunca são guardados)
+  receiptCheck     Json?
+  receiptCheckedAt DateTime?
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
 
@@ -1323,8 +1326,11 @@ model GroceryItem {
   id          String   @id @default(cuid())
   listId      String
   name        String
-  // Preço unitário (ou por kg); sempre o último lido/digitado
-  price       Decimal  @db.Decimal(12, 2)
+  // Preço unitário (ou por kg); sempre o último lido/digitado. null = item planejado ("a comprar", sem preço)
+  price       Decimal? @db.Decimal(12, 2)
+  // Atacado: preço de cada unidade levando a partir de wholesaleMinQty unidades
+  wholesalePrice  Decimal? @db.Decimal(12, 2)
+  wholesaleMinQty Decimal? @db.Decimal(10, 3)
   quantity    Decimal  @default(1) @db.Decimal(10, 3)
   unit        String? // "kg", "un", "500 g"...
   checked     Boolean  @default(false)

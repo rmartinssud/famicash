@@ -185,7 +185,7 @@ describe("compras de mercado: leitura por foto", () => {
     const anexos = await prisma.transactionAttachment.count();
     const r = await f.agent.post("/api/grocery-lists/read-photo").set("Content-Type", "image/jpeg").send(JPG);
     expect(r.status, JSON.stringify(r.body)).toBe(200);
-    expect(r.body).toEqual({ name: "Feijão Camil 1 kg", price: "8.79", unit: null });
+    expect(r.body).toEqual({ name: "Feijão Camil 1 kg", price: "8.79", unit: null, wholesalePrice: null, wholesaleMinQty: null });
     const uso = await prisma.aiUsage.findUnique({ where: { householdId_month: { householdId: f.householdId, month: mesAtual() } } });
     expect(uso?.count).toBe(1);
     expect(await prisma.transactionAttachment.count()).toBe(anexos);
@@ -204,19 +204,19 @@ describe("compras de mercado: leitura por foto", () => {
     expect((await f.agent.post("/api/grocery-lists/read-photo").set("Content-Type", "image/jpeg").send(JPG)).status).toBe(503);
   });
 
-  it("respeita a cota de IA do plano (Grátis: 30 por mês)", async () => {
+  it("respeita a cota de IA do plano (Família: 300 por mês)", async () => {
     definirProvedorIA(falso());
     const f = await familiaLogada(app);
-    await prisma.household.update({ where: { id: f.householdId }, data: { trialEndsAt: new Date(Date.now() - DIA), plan: "GRATIS", planEndsAt: null } });
-    await prisma.aiUsage.create({ data: { householdId: f.householdId, month: mesAtual(), count: 30 } });
+    await prisma.household.update({ where: { id: f.householdId }, data: { trialEndsAt: new Date(Date.now() - DIA), plan: "FAMILIA", planEndsAt: new Date(Date.now() + 30 * DIA) } });
+    await prisma.aiUsage.create({ data: { householdId: f.householdId, month: mesAtual(), count: 300 } });
     const r = await f.agent.post("/api/grocery-lists/read-photo").set("Content-Type", "image/jpeg").send(JPG);
     expect(r.status).toBe(403);
     expect(r.body).toMatchObject({ code: "LIMITE_PLANO", upgrade: true });
   });
 
   it("normaliza o que a IA devolve", () => {
-    expect(normalizarEtiqueta({ nome: "  Óleo Soya 900 ml ", preco: "R$ 7,49", unidade: "" })).toEqual({ nome: "Óleo Soya 900 ml", preco: "7.49", unidade: null });
-    expect(normalizarEtiqueta({ nome: "", preco: "0", unidade: "kg" })).toEqual({ nome: null, preco: null, unidade: "kg" });
+    expect(normalizarEtiqueta({ nome: "  Óleo Soya 900 ml ", preco: "R$ 7,49", unidade: "" })).toEqual({ nome: "Óleo Soya 900 ml", preco: "7.49", unidade: null, precoAtacado: null, qtdMinAtacado: null });
+    expect(normalizarEtiqueta({ nome: "", preco: "0", unidade: "kg" })).toEqual({ nome: null, preco: null, unidade: "kg", precoAtacado: null, qtdMinAtacado: null });
     expect(normalizarEtiqueta({ nome: "X", preco: 12.5, unidade: null }).preco).toBe("12.50");
   });
 });

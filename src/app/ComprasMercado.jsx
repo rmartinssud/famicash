@@ -92,7 +92,7 @@ function ComprasMercado() {
           <h2 className="mt-3 font-heading text-xl font-bold text-slate-900">{aba === "ACTIVE" ? "Nenhuma compra em andamento" : "Nenhuma compra finalizada"}</h2>
           {aba === "ACTIVE" && (
             <p className="mx-auto mt-2 max-w-md text-slate-600">
-              No mercado, fotografe a etiqueta de preço e o app lê o nome e o valor. A família vê a mesma lista ao mesmo tempo e o total aparece na hora.
+              Monte a lista em casa digitando só o nome dos itens. No mercado, toque no item e fotografe a etiqueta (ou digite o preço): o total aparece na hora, com preço de atacado quando vale a pena.
             </p>
           )}
           {botaoNova && <div className="mt-5">{botaoNova}</div>}
@@ -109,7 +109,8 @@ function ComprasMercado() {
                   <div className="min-w-0 flex-1">
                     <h2 className="truncate font-heading text-lg font-bold text-slate-900">{l.name}</h2>
                     <p className="text-sm text-slate-600">
-                      <strong className="text-slate-900">{formatarReais(l.total)}</strong> · {l.itemCount === 1 ? "1 item" : `${l.itemCount} itens`} ·{" "}
+                      <strong className="text-slate-900">{formatarReais(l.total)}</strong> · {l.itemCount === 1 ? "1 item" : `${l.itemCount} itens`}
+                      {l.pendingCount > 0 && l.status === "ACTIVE" ? ` (${l.pendingCount} a comprar)` : ""} ·{" "}
                       {l.status === "FINISHED" ? `finalizada em ${dataBr(l.finishedAt)}` : `desde ${dataBr(l.createdAt)}`}
                     </p>
                     {l.budget && <BarraMeta lista={l} compacta />}
