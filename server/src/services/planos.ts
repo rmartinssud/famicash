@@ -29,12 +29,14 @@ export type DadosPlano = {
   mensagensIA: number;
   voz: boolean;
   armazenamentoMB: number;
+  // Compras de mercado: leitura de etiqueta por foto, conferência do cupom e várias pessoas editando a mesma lista
+  comprasIA: boolean;
 };
 
 export const PLANOS: Record<PlanTier, DadosPlano> = {
-  GRATIS: { id: "GRATIS", nome: "Grátis", precoMensal: 0, precoAnual: 0, contas: 2, cartoes: 1, dividas: 1, objetivos: 1, projetos: 2, planejamentos: 1, planejamentoTrimestral: false, pessoas: 1, mensagensIA: 30, voz: false, armazenamentoMB: 100 },
-  FAMILIA: { id: "FAMILIA", nome: "Família", precoMensal: 11.9, precoAnual: 99.9, contas: null, cartoes: null, dividas: null, objetivos: null, projetos: null, planejamentos: null, planejamentoTrimestral: true, pessoas: 4, mensagensIA: 300, voz: false, armazenamentoMB: 1024 },
-  FAMILIA_PLUS: { id: "FAMILIA_PLUS", nome: "Família+", precoMensal: 19.9, precoAnual: 169.9, contas: null, cartoes: null, dividas: null, objetivos: null, projetos: null, planejamentos: null, planejamentoTrimestral: true, pessoas: 8, mensagensIA: 1000, voz: true, armazenamentoMB: 5120 },
+  GRATIS: { id: "GRATIS", nome: "Grátis", precoMensal: 0, precoAnual: 0, contas: 2, cartoes: 1, dividas: 1, objetivos: 1, projetos: 2, planejamentos: 1, planejamentoTrimestral: false, pessoas: 1, mensagensIA: 30, voz: false, armazenamentoMB: 100, comprasIA: false },
+  FAMILIA: { id: "FAMILIA", nome: "Família", precoMensal: 11.9, precoAnual: 99.9, contas: null, cartoes: null, dividas: null, objetivos: null, projetos: null, planejamentos: null, planejamentoTrimestral: true, pessoas: 4, mensagensIA: 300, voz: false, armazenamentoMB: 1024, comprasIA: true },
+  FAMILIA_PLUS: { id: "FAMILIA_PLUS", nome: "Família+", precoMensal: 19.9, precoAnual: 169.9, contas: null, cartoes: null, dividas: null, objetivos: null, projetos: null, planejamentos: null, planejamentoTrimestral: true, pessoas: 8, mensagensIA: 1000, voz: true, armazenamentoMB: 5120, comprasIA: true },
 };
 
 export const ORDEM: PlanTier[] = ["GRATIS", "FAMILIA", "FAMILIA_PLUS"];
@@ -168,6 +170,14 @@ export async function consumirMensagemIA(householdId: string): Promise<{ ok: boo
     update: { count: { increment: 1 } },
   });
   return { ok: true, plano };
+}
+
+// Compras de mercado com IA (foto, cupom) e lista editada por várias pessoas: só nos planos pagos (e no teste)
+export const MENSAGEM_COMPRAS_PAGO = "Disponível nos planos pagos (Família e Família+). Veja em Meu plano.";
+export async function exigirComprasIA(householdId: string) {
+  const { plano } = await planoDoEspaco(householdId);
+  if (!plano.comprasIA) throw new LimiteDoPlano(`${MENSAGEM_COMPRAS_PAGO.replace("Disponível", "A leitura por foto e a conferência do cupom estão")}`);
+  return plano;
 }
 
 export async function vozLiberada(householdId: string) {

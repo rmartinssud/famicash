@@ -16,7 +16,7 @@ import { budgetsRouter } from "./routes/budgets.js";
 import { goalsRouter } from "./routes/goals.js";
 import { purchaseProjectsRouter } from "./routes/purchaseProjects.js";
 import { periodPlansRouter } from "./routes/periodPlans.js";
-import { groceryListsRouter, groceryPhotoRouter } from "./routes/groceryLists.js";
+import { groceryListsRouter, groceryPhotoRouter, groceryReceiptRouter } from "./routes/groceryLists.js";
 import { debtsRouter } from "./routes/debts.js";
 import { tagsRouter } from "./routes/tags.js";
 import { uploadRouter, attachmentsRouter } from "./routes/attachments.js";
@@ -73,6 +73,7 @@ export function createApp() {
 
   // Compras de mercado: foto da etiqueta no corpo cru (lida pela IA e descartada), antes do express.json()
   app.use("/api/grocery-lists/read-photo", groceryPhotoRouter);
+  app.use("/api/grocery-lists/:id/receipt-check", groceryReceiptRouter);
 
   app.use(express.json({ limit: "100kb" }));
 

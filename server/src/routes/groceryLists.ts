@@ -8,15 +8,19 @@ import { requireAuth } from "../middleware/requireAuth.js";
 import { withHousehold, scope, bloqueiaSomenteLeitura } from "../middleware/household.js";
 import { validateBody, validateQuery } from "../middleware/validate.js";
 import { valorPositivo, dataSchema, ZERO, partesLocais } from "../lib/money.js";
-import { consumirMensagemIA, LimiteDoPlano } from "../services/planos.js";
-import { provedorIA } from "../services/whatsapp/ia.js";
+import { consumirMensagemIA, exigirComprasIA, LimiteDoPlano, planoDoEspaco } from "../services/planos.js";
+import { provedorIA, type ArquivoIA } from "../services/whatsapp/ia.js";
+import { compararCupom, precoDoItem, totalDosItens, type ResultadoConferencia } from "../services/comprasMercado.js";
 import { mesDaFatura } from "../services/cartoes.js";
 
 // ─────────────────────────────────────────────
 // Compras de mercado: lista compartilhada da família, usada ao vivo no supermercado.
 // - Todo mundo do espaço vê a mesma lista; VIEWER só vê.
 // - Os celulares sincronizam por polling (GET /:id a cada ~5 s com a tela aberta).
-// - Total = soma(preço × quantidade). Meta opcional: aviso em 80% e em 100%.
+// - Item planejado: só o nome (sem preço), aparece como "a comprar" e vale 0 no total.
+// - Total = soma das linhas; com atacado: qtd >= mínimo ? qtd × atacado : qtd × unitário. Meta: aviso em 80%/100%.
+// - Plano Grátis: tudo manual e só quem criou a lista (ou o dono do espaço) edita. Planos pagos (e teste):
+//   foto lida pela IA, conferência do cupom e várias pessoas editando a mesma lista.
 // - Leitura por foto (POST /read-photo): a imagem chega no corpo, vai para a IA e é DESCARTADA
 //   (nunca grava em disco nem no banco). Conta 1 mensagem de IA do plano, como o WhatsApp.
 // - Finalizar fecha a lista (fica no histórico) e pode criar UMA despesa com o total.
@@ -32,8 +36,7 @@ type ListaCompleta = GroceryList & { items: ItemCompleto[]; createdBy: Pessoa };
 const pessoa = { select: { id: true, name: true } } as const;
 const incluir = { createdBy: pessoa, items: { include: { createdBy: pessoa }, orderBy: { createdAt: "asc" } } } as const;
 
-const totalDoItem = (i: GroceryItem) => i.price.times(i.quantity).toDecimalPlaces(2);
-export const totalDaLista = (itens: GroceryItem[]) => itens.reduce((s, i) => s.plus(totalDoItem(i)), ZERO);
+export const totalDaLista = (itens: GroceryItem[]) => totalDosItens(itens);
 
 // Situação da meta: "ok" (abaixo de 80%), "perto" (80% ou mais) ou "estourou" (100% ou mais)
 export function situacaoDaMeta(total: Prisma.Decimal, meta: Prisma.Decimal | null) {
@@ -44,7 +47,10 @@ export function situacaoDaMeta(total: Prisma.Decimal, meta: Prisma.Decimal | nul
 
 const qtd = (q: Prisma.Decimal) => q.toDecimalPlaces(3).toString();
 
-function serializar(l: ListaCompleta) {
+// O que quem pediu pode fazer nesta lista (o app mostra cadeado/upsell a partir disso)
+type Acesso = { ai: boolean; canEdit: boolean; plan: string };
+
+function serializar(l: ListaCompleta, acesso?: Acesso) {
   const total = totalDaLista(l.items);
   return {
     id: l.id,
@@ -54,37 +60,75 @@ function serializar(l: ListaCompleta) {
     total: total.toFixed(2),
     ...situacaoDaMeta(total, l.budget),
     itemCount: l.items.length,
+    pendingCount: l.items.filter((i) => !i.price).length,
+    access: acesso,
+    receiptCheck: (l.receiptCheck as ResultadoConferencia | null) ?? null,
+    receiptCheckedAt: l.receiptCheckedAt?.toISOString() ?? null,
     createdBy: l.createdBy,
     finishedAt: l.finishedAt?.toISOString() ?? null,
     transactionId: l.transactionId,
     createdAt: l.createdAt.toISOString(),
     updatedAt: l.updatedAt.toISOString(),
-    items: l.items.map((i) => ({
+    items: l.items.map((i) => {
+      const p = precoDoItem(i);
+      return {
       id: i.id,
       name: i.name,
-      price: i.price.toFixed(2),
+      price: i.price?.toFixed(2) ?? null,
+      pending: p.pending,
+      wholesalePrice: i.wholesalePrice?.toFixed(2) ?? null,
+      wholesaleMinQty: i.wholesaleMinQty ? qtd(i.wholesaleMinQty) : null,
+      wholesaleApplied: p.wholesaleApplied,
+      unitPrice: p.unitPrice?.toFixed(2) ?? null,
+      wholesaleHint: p.hint,
       quantity: qtd(i.quantity),
       unit: i.unit,
       checked: i.checked,
-      total: totalDoItem(i).toFixed(2),
+      total: p.total.toFixed(2),
       createdBy: i.createdBy,
       createdAt: i.createdAt.toISOString(),
       updatedAt: i.updatedAt.toISOString(),
-    })),
+      };
+    }),
   };
+}
+
+// Plano Grátis: só quem criou a lista ou o dono do espaço edita (os outros só veem)
+async function acessoDe(req: Request, l: Pick<GroceryList, "createdById">): Promise<Acesso> {
+  const { plano } = await planoDoEspaco(scope(req).householdId);
+  const leitor = req.household?.role === "VIEWER";
+  const dono = req.household?.role === "OWNER" || l.createdById === req.user!.id;
+  return { plan: plano.id, ai: plano.comprasIA && !leitor, canEdit: !leitor && (plano.comprasIA || dono) };
+}
+
+const MSG_SO_CRIADOR = "No plano Grátis, só quem criou a lista edita. Várias pessoas editando a mesma lista: planos pagos (Família e Família+), em Meu plano.";
+
+async function devolver(req: Request, res: Response, status = 200) {
+  const l = (await buscar(req))!;
+  res.status(status).json(serializar(l, await acessoDe(req, l)));
 }
 
 async function buscar(req: Request) {
   return prisma.groceryList.findFirst({ where: { id: String(req.params.id), ...scope(req) }, include: incluir });
 }
 
-// Lista ativa do espaço, para alterar. Finalizada: 409.
-async function listaAtiva(req: Request, res: Response) {
+// Lista do espaço que quem pediu pode editar (403 no Grátis para quem não criou). Finalizada: 409.
+async function listaEditavel(req: Request, res: Response) {
   const l = await prisma.groceryList.findFirst({ where: { id: String(req.params.id), ...scope(req) } });
   if (!l) {
     res.status(404).json({ error: "Lista não encontrada." });
     return null;
   }
+  if (!(await acessoDe(req, l)).canEdit) {
+    res.status(403).json({ error: MSG_SO_CRIADOR, code: "LIMITE_PLANO", upgrade: true });
+    return null;
+  }
+  return l;
+}
+
+async function listaAtiva(req: Request, res: Response) {
+  const l = await listaEditavel(req, res);
+  if (!l) return null;
   if (l.status !== "ACTIVE") {
     res.status(409).json({ error: "Esta compra já foi finalizada." });
     return null;
@@ -95,7 +139,7 @@ async function listaAtiva(req: Request, res: Response) {
 // Marca a lista como alterada (o polling dos outros celulares usa updatedAt) e devolve a versão nova
 async function tocarEDevolver(req: Request, res: Response, status = 200) {
   await prisma.groceryList.update({ where: { id: String(req.params.id) }, data: { updatedAt: new Date() } });
-  res.status(status).json(serializar((await buscar(req))!));
+  await devolver(req, res, status);
 }
 
 // Quantidade: até 3 casas (kg), de 0,001 a 9999
@@ -135,7 +179,7 @@ groceryListsRouter.post("/", validateBody(z.object({ name: nomeLista.optional(),
     data: { ...scope(req), name: d.name || nomePadrao(), budget: d.budget ?? null, createdById: req.user!.id },
     include: incluir,
   });
-  res.status(201).json(serializar(l));
+  res.status(201).json(serializar(l, await acessoDe(req, l)));
 });
 
 // ── Leitura por foto (antes das rotas /:id) ───
@@ -162,7 +206,8 @@ function corpoDaFoto(req: Request, res: Response, next: NextFunction) {
   });
 }
 
-// POST /api/grocery-lists/read-photo (corpo = a imagem; Content-Type image/jpeg) → { name, price, unit }
+// POST /api/grocery-lists/read-photo (corpo = a imagem; Content-Type image/jpeg)
+// → { name, price, unit, wholesalePrice, wholesaleMinQty }. Só nos planos pagos (403 no Grátis).
 // Montado em app.ts antes do express.json(). A foto fica só na memória desta requisição.
 export const groceryPhotoRouter = Router();
 groceryPhotoRouter.post("/", requireAuth, withHousehold, bloqueiaSomenteLeitura, limitadorFoto, corpoDaFoto, async (req, res, next) => {
@@ -171,6 +216,7 @@ groceryPhotoRouter.post("/", requireAuth, withHousehold, bloqueiaSomenteLeitura,
     const foto = Buffer.isBuffer(req.body) ? (req.body as Buffer) : null;
     if (!foto?.length || !TIPOS_FOTO.includes(mime)) return res.status(400).json({ error: "Envie uma foto (JPG, PNG, WEBP ou HEIC)." });
 
+    await exigirComprasIA(scope(req).householdId);
     const ia = provedorIA();
     if (!ia?.lerEtiqueta) return res.status(503).json({ error: "A leitura por foto não está disponível agora. Digite o nome e o preço." });
 
@@ -181,7 +227,7 @@ groceryPhotoRouter.post("/", requireAuth, withHousehold, bloqueiaSomenteLeitura,
 
     try {
       const lido = await ia.lerEtiqueta(foto, mime);
-      res.json({ name: lido.nome, price: lido.preco, unit: lido.unidade });
+      res.json({ name: lido.nome, price: lido.preco, unit: lido.unidade, wholesalePrice: lido.precoAtacado ?? null, wholesaleMinQty: lido.qtdMinAtacado ?? null });
     } catch (e) {
       console.error("Compras de mercado: falha ao ler a foto", e instanceof Error ? e.message : e);
       res.status(502).json({ error: "Não consegui ler a foto. Tente outra foto ou digite o nome e o preço." });
@@ -194,13 +240,103 @@ groceryPhotoRouter.post("/", requireAuth, withHousehold, bloqueiaSomenteLeitura,
   }
 });
 
+// ── Conferência do cupom fiscal (planos pagos) ─
+// POST /api/grocery-lists/:id/receipt-check { files: [{ mime, data (base64) }] }
+// Até 8 fotos do cupom (partes de um cupom comprido) OU 1 vídeo curto (até 20 MB, ~30 s; o app confere a duração).
+// A IA lê os itens e o total e casa os nomes com a lista; o servidor compara e guarda SÓ o resumo na lista.
+// Fotos e vídeo ficam só na memória desta requisição e são descartados. Conta 1 mensagem de IA do plano.
+// Montado em app.ts antes do express.json() (precisa de um limite maior).
+
+const LIMITE_CUPOM = 20 * 1024 * 1024;
+const MAX_FOTOS_CUPOM = 8;
+const TIPOS_VIDEO = ["video/mp4", "video/quicktime", "video/webm", "video/3gpp"];
+const lerCupomJson = express.json({ limit: Math.ceil(LIMITE_CUPOM * 1.4) });
+
+const limitadorCupom = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 4,
+  skipFailedRequests: true, // só conta conferências que deram certo (erros de validação não gastam a vez)
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id ?? "anonimo",
+  message: { error: "Muitas conferências em seguida. Espere um minuto e tente de novo." },
+});
+
+const corpoCupom = z.object({
+  files: z
+    .array(z.object({ mime: z.string().trim().toLowerCase(), data: z.string().min(1) }))
+    .min(1, "Envie pelo menos uma foto do cupom.")
+    .max(MAX_FOTOS_CUPOM, `Até ${MAX_FOTOS_CUPOM} fotos por conferência.`),
+});
+
+export const groceryReceiptRouter = Router({ mergeParams: true });
+groceryReceiptRouter.post("/", requireAuth, withHousehold, bloqueiaSomenteLeitura, limitadorCupom, (req, res, next) => {
+  if (Number(req.header("content-length") ?? 0) > LIMITE_CUPOM * 1.4) return res.status(413).json({ error: "Arquivo grande demais (até 20 MB)." });
+  lerCupomJson(req, res, (err?: unknown) => {
+    if (err) return res.status((err as { status?: number }).status === 413 ? 413 : 400).json({ error: "Arquivo grande demais (até 20 MB)." });
+    next();
+  });
+}, async (req, res, next) => {
+  let arquivos: ArquivoIA[] = [];
+  try {
+    const p = corpoCupom.safeParse(req.body);
+    req.body = undefined;
+    if (!p.success) return res.status(400).json({ error: p.error.issues[0]?.message ?? "Envie as fotos do cupom." });
+    const videos = p.data.files.filter((f) => TIPOS_VIDEO.includes(f.mime)).length;
+    if (p.data.files.some((f) => !TIPOS_FOTO.includes(f.mime) && !TIPOS_VIDEO.includes(f.mime))) return res.status(400).json({ error: "Envie fotos (JPG, PNG, WEBP ou HEIC) ou um vídeo (MP4, MOV ou WEBM)." });
+    if (videos > 1 || (videos === 1 && p.data.files.length > 1)) return res.status(400).json({ error: "Envie só um vídeo, ou só fotos." });
+    arquivos = p.data.files.map((f) => ({ mime: f.mime, dados: Buffer.from(f.data, "base64") }));
+    if (arquivos.reduce((s, a) => s + a.dados.length, 0) > LIMITE_CUPOM) return res.status(413).json({ error: "Arquivo grande demais (até 20 MB)." });
+    if (arquivos.some((a) => !a.dados.length)) return res.status(400).json({ error: "Não foi possível ler o arquivo." });
+
+    const l = await prisma.groceryList.findFirst({ where: { id: String(req.params.id), ...scope(req) }, include: { items: true } });
+    if (!l) return res.status(404).json({ error: "Lista não encontrada." });
+    const householdId = scope(req).householdId;
+    await exigirComprasIA(householdId);
+    const comPreco = l.items.filter((i) => i.price);
+    if (!comPreco.length) return res.status(400).json({ error: "Nenhum item com preço na lista para conferir." });
+
+    const ia = provedorIA();
+    if (!ia?.lerCupom) return res.status(503).json({ error: "A conferência do cupom não está disponível agora." });
+    const uso = await consumirMensagemIA(householdId);
+    if (!uso.ok) throw new LimiteDoPlano(`As leituras de IA deste mês acabaram no plano ${uso.plano.nome} (${uso.plano.mensagensIA} por mês). Veja outro plano em Meu plano.`);
+
+    let resultado: ResultadoConferencia;
+    try {
+      const cupom = await ia.lerCupom(arquivos, comPreco.map((i) => ({ id: i.id, nome: i.name })));
+      if (!cupom.itens.length) return res.status(422).json({ error: "Não consegui ler os itens do cupom. Tente fotos mais nítidas, de perto e com boa luz." });
+      resultado = compararCupom(
+        comPreco.map((i) => ({ id: i.id, name: i.name, quantity: i.quantity, total: precoDoItem(i).total })),
+        cupom,
+      );
+    } catch (e) {
+      console.error("Compras de mercado: falha ao ler o cupom", e instanceof Error ? e.message : e);
+      return res.status(502).json({ error: "Não consegui ler o cupom. Tente de novo com fotos mais nítidas." });
+    }
+    await prisma.groceryList.update({ where: { id: l.id }, data: { receiptCheck: resultado as unknown as Prisma.InputJsonValue, receiptCheckedAt: new Date() } });
+    await devolver(req, res);
+  } catch (e) {
+    next(e);
+  } finally {
+    for (const a of arquivos) a.dados.fill(0); // descarta o conteúdo (nada é gravado)
+    arquivos = [];
+  }
+});
+
+// DELETE /api/grocery-lists/:id/receipt-check → apaga o resumo da conferência
+groceryListsRouter.delete("/:id/receipt-check", async (req, res) => {
+  if (!(await listaEditavel(req, res))) return;
+  await prisma.groceryList.update({ where: { id: String(req.params.id) }, data: { receiptCheck: Prisma.DbNull, receiptCheckedAt: null } });
+  await devolver(req, res);
+});
+
 // ── Uma lista ─────────────────────────────────
 
 // GET /api/grocery-lists/:id → a lista com os itens (o app chama a cada ~5 s com a tela aberta)
 groceryListsRouter.get("/:id", async (req, res) => {
   const l = await buscar(req);
   if (!l) return res.status(404).json({ error: "Lista não encontrada." });
-  res.json(serializar(l));
+  res.json(serializar(l, await acessoDe(req, l)));
 });
 
 // PATCH /api/grocery-lists/:id { name?, budget? } (budget null = sem meta)
@@ -211,11 +347,12 @@ groceryListsRouter.patch("/:id", validateBody(z.object({ name: nomeLista.optiona
     where: { id: String(req.params.id) },
     data: { ...(d.name !== undefined ? { name: d.name } : {}), ...(d.budget !== undefined ? { budget: d.budget } : {}) },
   });
-  res.json(serializar((await buscar(req))!));
+  await devolver(req, res);
 });
 
 // DELETE /api/grocery-lists/:id → apaga a lista (a despesa criada ao finalizar continua)
 groceryListsRouter.delete("/:id", async (req, res) => {
+  if (!(await listaEditavel(req, res))) return;
   const r = await prisma.groceryList.deleteMany({ where: { id: String(req.params.id), ...scope(req) } });
   if (!r.count) return res.status(404).json({ error: "Lista não encontrada." });
   res.status(204).end();
@@ -224,33 +361,64 @@ groceryListsRouter.delete("/:id", async (req, res) => {
 // ── Itens ─────────────────────────────────────
 
 const unidade = z.string().trim().max(20).nullable().optional();
-const novoItem = z.object({
-  name: z.string().trim().min(1, "Dê um nome para o item.").max(80),
-  price: valorPositivo,
-  quantity: quantidade.default(new Prisma.Decimal(1)),
-  unit: unidade,
-});
-const edicaoItem = z.object({
-  name: z.string().trim().min(1, "Dê um nome para o item.").max(80).optional(),
-  price: valorPositivo.optional(),
-  quantity: quantidade.optional(),
-  unit: unidade,
-  checked: z.boolean().optional(),
-});
+// Atacado: preço de cada unidade + quantidade mínima (2 ou mais). Os dois juntos, ou os dois null (sem atacado).
+const atacado = {
+  wholesalePrice: valorPositivo.nullable().optional(),
+  wholesaleMinQty: quantidade.refine((q) => q.gte(2), "O atacado começa em 2 unidades ou mais.").nullable().optional(),
+};
+type ComAtacado = { wholesalePrice?: Prisma.Decimal | null; wholesaleMinQty?: Prisma.Decimal | null };
+const atacadoCompleto = (d: ComAtacado) =>
+  (d.wholesalePrice === undefined && d.wholesaleMinQty === undefined) ||
+  (d.wholesalePrice === null && d.wholesaleMinQty === null) ||
+  (!!d.wholesalePrice && !!d.wholesaleMinQty);
+const msgAtacado = { message: "Informe o preço de atacado e a quantidade mínima juntos.", path: ["wholesalePrice"] };
+
+// Sem preço = item planejado ("a comprar")
+const novoItem = z
+  .object({
+    name: z.string().trim().min(1, "Dê um nome para o item.").max(80),
+    price: valorPositivo.nullable().optional(),
+    quantity: quantidade.default(new Prisma.Decimal(1)),
+    unit: unidade,
+    ...atacado,
+  })
+  .refine(atacadoCompleto, msgAtacado);
+const edicaoItem = z
+  .object({
+    name: z.string().trim().min(1, "Dê um nome para o item.").max(80).optional(),
+    price: valorPositivo.nullable().optional(),
+    quantity: quantidade.optional(),
+    unit: unidade,
+    checked: z.boolean().optional(),
+    ...atacado,
+  })
+  .refine(atacadoCompleto, msgAtacado);
 
 const MAX_ITENS = 300;
 
-// POST /api/grocery-lists/:id/items { name, price, quantity?, unit? } → devolve a lista inteira
+// POST /api/grocery-lists/:id/items { name, price?, quantity?, unit?, wholesalePrice?, wholesaleMinQty? } → devolve a lista inteira
 groceryListsRouter.post("/:id/items", validateBody(novoItem), async (req, res) => {
   const l = await listaAtiva(req, res);
   if (!l) return;
   if ((await prisma.groceryItem.count({ where: { listId: l.id } })) >= MAX_ITENS) return res.status(400).json({ error: `Até ${MAX_ITENS} itens por lista.` });
   const d = req.body as z.infer<typeof novoItem>;
-  await prisma.groceryItem.create({ data: { listId: l.id, name: d.name, price: d.price, quantity: d.quantity, unit: d.unit || null, createdById: req.user!.id } });
+  await prisma.groceryItem.create({
+    data: {
+      listId: l.id,
+      name: d.name,
+      price: d.price ?? null,
+      quantity: d.quantity,
+      unit: d.unit || null,
+      wholesalePrice: d.wholesalePrice ?? null,
+      wholesaleMinQty: d.wholesaleMinQty ?? null,
+      createdById: req.user!.id,
+    },
+  });
   await tocarEDevolver(req, res, 201);
 });
 
-// PATCH /api/grocery-lists/:id/items/:itemId → muda nome, preço (sempre o último), quantidade, unidade ou marcado
+// PATCH /api/grocery-lists/:id/items/:itemId → muda nome, preço (sempre o último; null = volta a "a comprar"),
+// quantidade, unidade, atacado ou marcado
 groceryListsRouter.patch("/:id/items/:itemId", validateBody(edicaoItem), async (req, res) => {
   const l = await listaAtiva(req, res);
   if (!l) return;
@@ -263,6 +431,7 @@ groceryListsRouter.patch("/:id/items/:itemId", validateBody(edicaoItem), async (
       ...(d.quantity !== undefined ? { quantity: d.quantity } : {}),
       ...(d.unit !== undefined ? { unit: d.unit || null } : {}),
       ...(d.checked !== undefined ? { checked: d.checked } : {}),
+      ...(d.wholesalePrice !== undefined ? { wholesalePrice: d.wholesalePrice, wholesaleMinQty: d.wholesaleMinQty } : {}),
     },
   });
   if (!r.count) return res.status(404).json({ error: "Item não encontrado." });
@@ -300,6 +469,7 @@ groceryListsRouter.post("/:id/finish", validateBody(finalizar), async (req, res)
   const { expense } = req.body as z.infer<typeof finalizar>;
   const itens = await prisma.groceryItem.findMany({ where: { listId: l.id } });
   const total = totalDaLista(itens);
+  const comPreco = itens.filter((i) => i.price).length;
 
   let despesa: Prisma.TransactionUncheckedCreateInput | null = null;
   if (expense) {
@@ -322,7 +492,7 @@ groceryListsRouter.post("/:id/finish", validateBody(finalizar), async (req, res)
       description: expense.description || l.name,
       date: expense.date,
       status: "CONFIRMED",
-      notes: `Compras de mercado: ${itens.length} ${itens.length === 1 ? "item" : "itens"}.`,
+      notes: `Compras de mercado: ${comPreco} ${comPreco === 1 ? "item" : "itens"}.`,
     };
     // Cartão: compra à vista na fatura certa (mesma regra da "Despesa cartão")
     if (conta.type === "CREDIT_CARD") {
@@ -336,5 +506,5 @@ groceryListsRouter.post("/:id/finish", validateBody(finalizar), async (req, res)
     const t = despesa ? await tx.transaction.create({ data: despesa }) : null;
     await tx.groceryList.update({ where: { id: l.id }, data: { status: "FINISHED", finishedAt: new Date(), transactionId: t?.id ?? null } });
   });
-  res.json(serializar((await buscar(req))!));
+  await devolver(req, res);
 });

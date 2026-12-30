@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { FaArrowLeft, FaCamera, FaKeyboard, FaTrashCan, FaMinus, FaPlus, FaPenToSquare, FaCircleCheck, FaRegCircle, FaTriangleExclamation, FaFlagCheckered } from "react-icons/fa6";
+import { FaArrowLeft, FaCamera, FaKeyboard, FaTrashCan, FaMinus, FaPlus, FaPenToSquare, FaCircleCheck, FaRegCircle, FaTriangleExclamation, FaFlagCheckered, FaLock, FaReceipt } from "react-icons/fa6";
 import AppLayout from "./AppLayout.jsx";
 import BotaoAjuda from "./componentes/BotaoAjuda.jsx";
 import BotaoApagar from "./componentes/BotaoApagar.jsx";
@@ -17,6 +17,7 @@ import { mascarar, paraApi, paraCampo } from "../lib/dinheiro.js";
 import { comSubcategorias } from "../lib/categorias.js";
 import { hoje } from "../lib/datas.js";
 import { reduzirParaLeitura } from "../lib/otimizarImagem.js";
+import { FolhaCupom, ResultadoCupom } from "./componentes/ConferenciaCupom.jsx";
 
 // Com a tela aberta, busca a lista a cada 5 s: o que a família adiciona aparece nos outros celulares
 const INTERVALO_SYNC = 5000;
@@ -29,6 +30,14 @@ const qtdParaCampo = (q) => String(Number(q)).replace(".", ",");
 const qtdParaApi = (c) => String(c).trim().replace(",", ".");
 const porPeso = (u) => /^k?g$/i.test(String(u ?? "").trim());
 const qtdValida = (c) => /^\d{1,4}([.,]\d{1,3})?$/.test(String(c).trim()) && Number(qtdParaApi(c)) > 0;
+
+// Adição rápida: "Leite", "2 Leite" ou "2x Leite" → { name, quantity? }
+function lerTextoRapido(texto) {
+  const t = String(texto).trim().replace(/\s+/g, " ");
+  const m = t.match(/^(\d{1,4}(?:[.,]\d{1,3})?)\s*x?\s+(.+)$/i);
+  if (m && Number(qtdParaApi(m[1])) > 0) return { name: m[2].slice(0, 80), quantity: qtdParaApi(m[1]) };
+  return { name: t.slice(0, 80) };
+}
 
 // Envia a foto (já reduzida) para a IA ler. Nada é guardado no servidor.
 async function lerFoto(arquivo) {
@@ -45,13 +54,34 @@ async function lerFoto(arquivo) {
   return dados;
 }
 
-// Folha de confirmação do item: nome, preço e quantidade (+/-; aceita decimais para kg).
-// "anterior": atualizando um item pela foto → mostra antes × agora.
+// Preço da linha com atacado (mesma regra do servidor): qtd >= mínimo ? qtd × atacado : qtd × unitário
+function calcularLinha(preco, qtd, atacado, minimo) {
+  const p = Number(preco) || 0;
+  const q = Number(qtd) || 0;
+  const a = Number(atacado) || 0;
+  const m = Number(minimo) || 0;
+  const temAtacado = a > 0 && m > 1;
+  const aplica = temAtacado && q >= m;
+  const unit = aplica ? a : p;
+  const falta = m - q;
+  const dica = temAtacado && !aplica && falta <= Math.max(2, m / 2) ? { missing: Math.round(falta * 1000) / 1000, price: a } : null;
+  return { total: Math.round(unit * q * 100) / 100, aplica, unit, dica };
+}
+
+const textoDica = (d) => `Leve mais ${qtdParaCampo(d.missing)} e pague ${formatarReais(d.price)} cada`;
+
+// Folha do item: nome, preço (opcional: sem preço fica "a comprar"), quantidade (+/-; decimais para kg) e atacado.
+// "anterior": atualizando um item pela foto → mostra antes × agora; se o item era "a comprar", pergunta "Adicionar isto?".
 function FolhaItem({ titulo, inicial, anterior, aviso, salvando, erro, onSalvar, onFechar, extra }) {
-  const [nome, setNome] = useState(inicial.name ?? "");
+  const planejado = anterior?.pending;
+  const nomeLido = planejado && inicial.name && inicial.name.trim() !== anterior.name ? inicial.name.trim() : "";
+  const [nome, setNome] = useState(planejado ? anterior.name : (inicial.name ?? ""));
   const [preco, setPreco] = useState(paraCampo(inicial.price));
   const [qtd, setQtd] = useState(inicial.quantity ? qtdParaCampo(inicial.quantity) : "1");
   const [unidade, setUnidade] = useState(inicial.unit ?? "");
+  const [atacado, setAtacado] = useState(paraCampo(inicial.wholesalePrice));
+  const [minimo, setMinimo] = useState(inicial.wholesaleMinQty ? qtdParaCampo(inicial.wholesaleMinQty) : "");
+  const [verAtacado, setVerAtacado] = useState(Boolean(inicial.wholesalePrice));
   const [erroLocal, setErroLocal] = useState("");
 
   // +/- de 1 em 1 (o mínimo pelo botão é o que já está, se for menos de 1: ex. 0,350 kg)
@@ -60,17 +90,27 @@ function FolhaItem({ titulo, inicial, anterior, aviso, salvando, erro, onSalvar,
     const novo = d > 0 ? n + 1 : n > 1 ? n - 1 : n;
     setQtd(qtdParaCampo(Math.round(novo * 1000) / 1000));
   };
-  const totalPrevisto = (Number(paraApi(preco)) || 0) * (Number(qtdParaApi(qtd)) || 0);
-  const mudouPreco = anterior && paraApi(preco) && Number(paraApi(preco)) !== Number(anterior.price);
-  const mudouNome = anterior && nome.trim() && nome.trim() !== anterior.name;
+  const linha = calcularLinha(paraApi(preco), qtdParaApi(qtd), paraApi(atacado), qtdParaApi(minimo));
+  const semPreco = !paraApi(preco) || Number(paraApi(preco)) <= 0;
+  const mudouPreco = anterior && !planejado && paraApi(preco) && Number(paraApi(preco)) !== Number(anterior.price);
+  const mudouNome = anterior && !planejado && nome.trim() && nome.trim() !== anterior.name;
 
   function enviar(e) {
     e.preventDefault();
     if (!nome.trim()) return setErroLocal("Escreva o nome do item.");
-    if (!paraApi(preco) || Number(paraApi(preco)) <= 0) return setErroLocal("Digite o preço.");
+    if (planejado && semPreco) return setErroLocal("Digite o preço.");
     if (!qtdValida(qtd)) return setErroLocal("Use uma quantidade maior que zero (ex.: 2 ou 1,250).");
+    const temAtacado = verAtacado && (paraApi(atacado) || minimo.trim());
+    if (temAtacado && (!paraApi(atacado) || !qtdValida(minimo) || Number(qtdParaApi(minimo)) < 2)) return setErroLocal("No atacado, informe o preço de cada unidade e a quantidade mínima (2 ou mais).");
     setErroLocal("");
-    onSalvar({ name: nome.trim(), price: paraApi(preco), quantity: qtdParaApi(qtd), unit: unidade.trim() || null });
+    onSalvar({
+      name: nome.trim(),
+      price: semPreco ? null : paraApi(preco),
+      quantity: qtdParaApi(qtd),
+      unit: unidade.trim() || null,
+      wholesalePrice: temAtacado ? paraApi(atacado) : null,
+      wholesaleMinQty: temAtacado ? qtdParaApi(minimo) : null,
+    });
   }
 
   return (
@@ -78,6 +118,30 @@ function FolhaItem({ titulo, inicial, anterior, aviso, salvando, erro, onSalvar,
       <form onSubmit={enviar} noValidate className="space-y-4">
         <Alerta>{erro || erroLocal}</Alerta>
         {aviso && <Alerta tipo="info">{aviso}</Alerta>}
+        {planejado && (inicial.name || inicial.price) && (
+          <div role="status" className="rounded-2xl bg-soft p-3 text-sm text-slate-800">
+            <p className="font-bold">A foto mostrou:</p>
+            {inicial.name && <p className="mt-1">{inicial.name}</p>}
+            {inicial.price && (
+              <p className="mt-1">
+                <strong>{formatarReais(inicial.price)}</strong>
+                {inicial.unit ? ` · ${inicial.unit}` : ""}
+                {inicial.wholesalePrice && ` · atacado ${formatarReais(inicial.wholesalePrice)} cada a partir de ${qtdParaCampo(inicial.wholesaleMinQty)}`}
+              </p>
+            )}
+          </div>
+        )}
+        {nomeLido && (
+          <fieldset className="space-y-1 text-sm">
+            <legend className="font-medium text-slate-800">Nome do item</legend>
+            <label className="flex min-h-11 items-center gap-2">
+              <input type="radio" name="qual-nome" checked={nome === anterior.name} onChange={() => setNome(anterior.name)} /> Manter “{anterior.name}”
+            </label>
+            <label className="flex min-h-11 items-center gap-2">
+              <input type="radio" name="qual-nome" checked={nome === nomeLido} onChange={() => setNome(nomeLido)} /> Usar o lido: “{nomeLido}”
+            </label>
+          </fieldset>
+        )}
         {anterior && (mudouPreco || mudouNome) && (
           <div role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
             <p className="font-bold">A foto mostrou outro {mudouPreco ? "preço" : "nome"}:</p>
@@ -94,19 +158,21 @@ function FolhaItem({ titulo, inicial, anterior, aviso, salvando, erro, onSalvar,
             <p className="mt-1">Confira e toque em “Atualizar” para ficar com o novo.</p>
           </div>
         )}
-        {anterior && !mudouPreco && !mudouNome && <Alerta tipo="sucesso">O preço continua o mesmo.</Alerta>}
-        <div>
-          <label htmlFor="item-nome" className="block font-medium text-slate-800">
-            Item
-          </label>
-          <input id="item-nome" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} placeholder="Ex.: Arroz 5 kg" className={campoCaixa} />
-        </div>
+        {anterior && !planejado && !mudouPreco && !mudouNome && <Alerta tipo="sucesso">O preço continua o mesmo.</Alerta>}
+        {!nomeLido && (
+          <div>
+            <label htmlFor="item-nome" className="block font-medium text-slate-800">
+              Item
+            </label>
+            <input id="item-nome" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} placeholder="Ex.: Arroz 5 kg" className={campoCaixa} />
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor="item-preco" className="block font-medium text-slate-800">
-              Preço
+              Preço {!planejado && <span className="text-sm font-normal text-slate-500">(un. ou kg)</span>}
             </label>
-            <input id="item-preco" inputMode="numeric" value={preco} onChange={(e) => setPreco(mascarar(e.target.value))} placeholder="0,00" className={campoCaixa} />
+            <input id="item-preco" inputMode="numeric" value={preco} onChange={(e) => setPreco(mascarar(e.target.value))} placeholder={planejado ? "0,00" : "A comprar"} className={campoCaixa} />
           </div>
           <div>
             <label htmlFor="item-unidade" className="block font-medium text-slate-800">
@@ -130,16 +196,74 @@ function FolhaItem({ titulo, inicial, anterior, aviso, salvando, erro, onSalvar,
           </div>
           <p className="mt-1 text-sm text-slate-500">Para produto pesado, digite o peso em kg (ex.: 1,250).</p>
         </div>
-        <p className="text-right text-slate-700">
-          Total do item: <strong className="text-slate-900">{formatarReais(totalPrevisto)}</strong>
-        </p>
+        {verAtacado ? (
+          <div className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 p-3">
+            <div>
+              <label htmlFor="item-atacado" className="block text-sm font-medium text-slate-800">
+                Preço de atacado (cada)
+              </label>
+              <input id="item-atacado" inputMode="numeric" value={atacado} onChange={(e) => setAtacado(mascarar(e.target.value))} placeholder="0,00" className={campoCaixa} />
+            </div>
+            <div>
+              <label htmlFor="item-minimo" className="block text-sm font-medium text-slate-800">
+                A partir de (un.)
+              </label>
+              <input id="item-minimo" inputMode="decimal" value={minimo} onChange={(e) => setMinimo(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="Ex.: 6" className={campoCaixa} />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setVerAtacado(false);
+                setAtacado("");
+                setMinimo("");
+              }}
+              className="col-span-2 justify-self-start text-sm font-bold text-slate-500 underline"
+            >
+              Sem atacado
+            </button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setVerAtacado(true)} className="text-sm font-bold text-primary underline">
+            A etiqueta tem preço de atacado?
+          </button>
+        )}
+        <div className="text-right text-slate-700">
+          {semPreco ? (
+            <p>Sem preço: fica como “a comprar”.</p>
+          ) : (
+            <>
+              <p>
+                Total do item: <strong className="text-slate-900">{formatarReais(linha.total)}</strong>
+              </p>
+              {linha.aplica && <p className="text-sm font-medium text-emerald-700">Preço de atacado aplicado ({formatarReais(linha.unit)} cada)</p>}
+              {linha.dica && <p className="text-sm font-medium text-amber-700">{textoDica(linha.dica)}</p>}
+            </>
+          )}
+        </div>
         <div className="flex flex-wrap justify-end gap-2">
           {extra}
           <button type="submit" disabled={salvando} className={botaoPrimario}>
-            {salvando ? "Salvando..." : anterior ? "Atualizar" : inicial.id ? "Salvar" : "Adicionar"}
+            {salvando ? "Salvando..." : planejado ? "Adicionar" : anterior ? "Atualizar" : inicial.id ? "Salvar" : "Adicionar"}
           </button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+// Aviso de recurso dos planos pagos (o botão aparece com cadeado no Grátis)
+function FolhaPlanoPago({ onFechar }) {
+  return (
+    <Modal titulo="Disponível nos planos pagos" onFechar={onFechar}>
+      <div className="space-y-4 text-slate-700">
+        <p>Ler a etiqueta pela foto, conferir o cupom fiscal e a família toda editando a mesma lista estão nos planos Família e Família+.</p>
+        <p>No plano Grátis a lista funciona completa: digite o preço e a quantidade tocando no item.</p>
+        <div className="flex justify-end">
+          <Link to="/app/plano" className={botaoPrimario}>
+            Ver planos
+          </Link>
+        </div>
+      </div>
     </Modal>
   );
 }
@@ -321,6 +445,9 @@ function ListaMercado() {
   const [erroFolha, setErroFolha] = useState("");
   const [desfazer, setDesfazer] = useState(null); // item apagado (para "Desfazer")
   const [aviso, setAviso] = useState(""); // aviso da meta (80% / 100%)
+  const [rapido, setRapido] = useState(""); // campo de adicionar rápido (lista planejada)
+  const [adicionando, setAdicionando] = useState(false);
+  const campoRapido = useRef(null);
   const camera = useRef(null);
   const paraQuem = useRef(null); // item que está sendo atualizado pela foto (null = item novo)
   const nivelAnterior = useRef(undefined);
@@ -374,6 +501,7 @@ function ListaMercado() {
 
   // Abre a câmera (no celular, capture=environment abre direto a traseira)
   function tirarFoto(item = null) {
+    if (!lista?.access?.ai) return setFolha({ tipo: "plano" }); // Grátis: cadeado + aviso dos planos pagos
     paraQuem.current = item;
     setErro("");
     camera.current.value = "";
@@ -389,17 +517,26 @@ function ListaMercado() {
     try {
       const lido = await lerFoto(arquivo);
       const algo = lido.name || lido.price;
-      if (item) {
+      const atacado = lido.wholesalePrice ? { wholesalePrice: lido.wholesalePrice, wholesaleMinQty: lido.wholesaleMinQty } : {};
+      if (item?.pending) {
+        // Item da lista planejada: "Adicionar isto?" com o que a foto mostrou; depois a quantidade
         setFolha({
           tipo: "foto-item",
           item,
-          inicial: { ...item, name: lido.name || item.name, price: lido.price || item.price, unit: lido.unit || item.unit },
+          inicial: { name: lido.name ?? "", price: lido.price ?? "", unit: lido.unit || item.unit, quantity: item.quantity, ...atacado },
+          aviso: algo ? (lido.price ? "" : "Não deu para ler o preço: digite.") : "Não consegui ler a foto. Digite o preço.",
+        });
+      } else if (item) {
+        setFolha({
+          tipo: "foto-item",
+          item,
+          inicial: { ...item, name: lido.name || item.name, price: lido.price || item.price, unit: lido.unit || item.unit, ...atacado },
           aviso: algo ? (lido.price ? "" : "Não deu para ler o preço: confira e digite.") : "Não consegui ler a foto. Confira e digite o que mudou.",
         });
       } else {
         setFolha({
           tipo: "novo",
-          inicial: { name: lido.name ?? "", price: lido.price ?? "", unit: lido.unit ?? "" },
+          inicial: { name: lido.name ?? "", price: lido.price ?? "", unit: lido.unit ?? "", ...atacado },
           aviso: !algo ? "Não consegui ler a etiqueta. Digite o nome e o preço." : !lido.price ? "Não deu para ler o preço: digite." : !lido.name ? "Não deu para ler o nome: digite." : "",
         });
       }
@@ -447,7 +584,12 @@ function ListaMercado() {
     setDesfazer(null);
     clearTimeout(timerDesfazer.current);
     try {
-      receber(await api(`/grocery-lists/${id}/items`, enviarJson("POST", { name: item.name, price: item.price, quantity: item.quantity, unit: item.unit })));
+      receber(
+        await api(
+          `/grocery-lists/${id}/items`,
+          enviarJson("POST", { name: item.name, price: item.price, quantity: item.quantity, unit: item.unit, wholesalePrice: item.wholesalePrice, wholesaleMinQty: item.wholesaleMinQty }),
+        ),
+      );
     } catch (falha) {
       setErro(falha.message);
     }
@@ -472,7 +614,39 @@ function ListaMercado() {
     }
   }
 
-  const editavel = podeEditar && ativa;
+  // Adição rápida da lista planejada: digita o nome, Enter, e já pode digitar o próximo
+  async function adicionarRapido(e) {
+    e.preventDefault();
+    if (!rapido.trim() || adicionando) return;
+    setAdicionando(true);
+    setErro("");
+    try {
+      receber(await api(`/grocery-lists/${id}/items`, enviarJson("POST", lerTextoRapido(rapido))));
+      setRapido("");
+    } catch (falha) {
+      setErro(falha.message);
+    } finally {
+      setAdicionando(false);
+      campoRapido.current?.focus();
+    }
+  }
+
+  async function apagarConferencia() {
+    try {
+      receber(await api(`/grocery-lists/${id}/receipt-check`, { method: "DELETE" }));
+    } catch (falha) {
+      setErro(falha.message);
+    }
+  }
+
+  // Tocar no item: "a comprar" + plano pago → câmera direto (etiqueta ou consultor de preço); senão, digitar
+  const tocarItem = (i) => (i.pending && lista?.access?.ai ? tirarFoto(i) : setFolha({ tipo: "item", item: i }));
+
+  const ia = Boolean(lista?.access?.ai);
+  const podeMexer = podeEditar && lista?.access?.canEdit !== false; // Grátis: só quem criou a lista (ou o dono)
+  const editavel = podeMexer && ativa;
+  const aComprar = lista?.items.filter((i) => i.pending) ?? [];
+  const noCarrinho = lista?.items.filter((i) => !i.pending) ?? [];
 
   const barra = lista && (
     <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-12px_rgba(70,79,163,0.25)] backdrop-blur lg:left-72">
@@ -496,8 +670,8 @@ function ListaMercado() {
             <button type="button" onClick={() => setFolha({ tipo: "novo", inicial: {} })} className={botaoIcone} aria-label="Digitar item sem foto">
               <FaKeyboard aria-hidden="true" className="text-xl" />
             </button>
-            <button type="button" onClick={() => tirarFoto(null)} disabled={lendo} className={botaoPrimario}>
-              <FaCamera aria-hidden="true" />
+            <button type="button" onClick={() => tirarFoto(null)} disabled={lendo} className={botaoPrimario} aria-label={ia ? undefined : "Adicionar item pela foto (disponível nos planos pagos)"}>
+              {ia ? <FaCamera aria-hidden="true" /> : <FaLock aria-hidden="true" />}
               {lendo ? "Lendo a foto..." : "Adicionar item"}
             </button>
           </>
@@ -559,46 +733,135 @@ function ListaMercado() {
             )
           )}
 
+          {podeEditar && !podeMexer && ativa && (
+            <Alerta tipo="info" className="mt-4">
+              No plano Grátis, só quem criou a lista edita. Para a família toda editar junto, veja os planos pagos em Meu plano.
+            </Alerta>
+          )}
+
+          {editavel && (
+            <form onSubmit={adicionarRapido} className="mt-4 flex gap-2">
+              <label htmlFor="item-rapido" className="sr-only">
+                Adicionar item à lista
+              </label>
+              <input
+                id="item-rapido"
+                ref={campoRapido}
+                value={rapido}
+                onChange={(e) => setRapido(e.target.value)}
+                maxLength={90}
+                enterKeyHint="done"
+                autoComplete="off"
+                placeholder="Adicionar à lista (ex.: 2 Leite)"
+                className={`${campoCaixa} !mt-0 flex-1`}
+              />
+              <button type="submit" disabled={adicionando || !rapido.trim()} className={botaoPrimario} aria-label="Adicionar à lista">
+                <FaPlus aria-hidden="true" />
+              </button>
+            </form>
+          )}
+
           {lista.items.length === 0 ? (
             <section className={`${cartao} mt-5 text-center`}>
               <FaCamera aria-hidden="true" className="mx-auto text-4xl text-primary" />
               <p className="mx-auto mt-3 max-w-md text-slate-600">
-                {editavel ? "Toque em “Adicionar item” e fotografe a etiqueta de preço da prateleira (ou o produto). O app lê o nome e o preço para você conferir." : "Nenhum item nesta compra."}
+                {editavel
+                  ? "Monte a lista em casa: digite o nome de cada item e toque Enter. No mercado, toque no item para fotografar a etiqueta (ou digitar o preço)."
+                  : "Nenhum item nesta compra."}
               </p>
             </section>
           ) : (
-            <ul aria-label="Itens da compra" className={`${cartao} mt-5 divide-y divide-slate-100 !p-2 sm:!p-4`}>
-              {lista.items.map((i) => (
-                <li key={i.id} className="flex items-center gap-1 py-1">
-                  {editavel && (
-                    <button type="button" onClick={() => marcar(i)} className={botaoIcone} aria-label={i.checked ? `Desmarcar ${i.name}` : `Marcar ${i.name} como pego`} aria-pressed={i.checked}>
-                      {i.checked ? <FaCircleCheck aria-hidden="true" className="text-xl text-emerald-600" /> : <FaRegCircle aria-hidden="true" className="text-xl text-slate-400" />}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={!editavel}
-                    onClick={() => setFolha({ tipo: "item", item: i })}
-                    className="min-w-0 flex-1 rounded-xl px-2 py-2 text-left hover:bg-soft disabled:hover:bg-transparent"
-                  >
-                    <span className={`block break-words font-bold ${i.checked ? "text-slate-400 line-through" : "text-slate-900"}`}>{i.name}</span>
-                    <span className="block text-sm text-slate-500">
-                      {porPeso(i.unit) ? `${qtdParaCampo(i.quantity)} ${i.unit} × ` : `${qtdParaCampo(i.quantity)} × `}
-                      {formatarReais(i.price)}
-                      {i.unit && !porPeso(i.unit) && ` · ${i.unit}`}
-                      <QuemLancou pessoa={i.createdBy} />
-                    </span>
-                  </button>
-                  <span className="shrink-0 px-1 font-bold text-slate-900">{formatarReais(i.total)}</span>
-                  {editavel && (
-                    <button type="button" onClick={() => apagar(i)} className={`${botaoIcone} !text-red-600 hover:!bg-red-50`} aria-label={`Excluir ${i.name}`}>
-                      <FaTrashCan aria-hidden="true" />
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <>
+              {aComprar.length > 0 && (
+                <>
+                  <h2 className="mt-5 text-sm font-bold uppercase tracking-wider text-slate-500">A comprar ({aComprar.length})</h2>
+                  <ul aria-label="Itens a comprar" className={`${cartao} mt-2 divide-y divide-slate-100 !p-2 sm:!p-4`}>
+                    {aComprar.map((i) => (
+                      <li key={i.id} className="flex items-center gap-1 py-1">
+                        <button
+                          type="button"
+                          disabled={!editavel}
+                          onClick={() => tocarItem(i)}
+                          className="min-w-0 flex-1 rounded-xl px-2 py-2 text-left hover:bg-soft disabled:hover:bg-transparent"
+                          aria-label={editavel ? `${i.name}: ${ia ? "fotografar a etiqueta" : "digitar o preço"}` : undefined}
+                        >
+                          <span className="block break-words font-bold text-slate-900">
+                            {Number(i.quantity) !== 1 && `${qtdParaCampo(i.quantity)} × `}
+                            {i.name}
+                          </span>
+                          <span className="block text-sm text-slate-500">
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">a comprar</span>
+                            {editavel && <span className="ml-2">{ia ? "Toque para fotografar o preço" : "Toque para digitar o preço"}</span>}
+                            <QuemLancou pessoa={i.createdBy} />
+                          </span>
+                        </button>
+                        {editavel && ia && (
+                          <button type="button" onClick={() => setFolha({ tipo: "item", item: i })} className={botaoIcone} aria-label={`Digitar o preço de ${i.name}`}>
+                            <FaKeyboard aria-hidden="true" />
+                          </button>
+                        )}
+                        {editavel && (
+                          <button type="button" onClick={() => apagar(i)} className={`${botaoIcone} !text-red-600 hover:!bg-red-50`} aria-label={`Excluir ${i.name}`}>
+                            <FaTrashCan aria-hidden="true" />
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {noCarrinho.length > 0 && (
+                <>
+                  {aComprar.length > 0 && <h2 className="mt-5 text-sm font-bold uppercase tracking-wider text-slate-500">Com preço ({noCarrinho.length})</h2>}
+                  <ul aria-label="Itens com preço" className={`${cartao} ${aComprar.length > 0 ? "mt-2" : "mt-5"} divide-y divide-slate-100 !p-2 sm:!p-4`}>
+                    {noCarrinho.map((i) => (
+                      <li key={i.id} className="flex items-center gap-1 py-1">
+                        {editavel && (
+                          <button type="button" onClick={() => marcar(i)} className={botaoIcone} aria-label={i.checked ? `Desmarcar ${i.name}` : `Marcar ${i.name} como pego`} aria-pressed={i.checked}>
+                            {i.checked ? <FaCircleCheck aria-hidden="true" className="text-xl text-emerald-600" /> : <FaRegCircle aria-hidden="true" className="text-xl text-slate-400" />}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={!editavel}
+                          onClick={() => tocarItem(i)}
+                          className="min-w-0 flex-1 rounded-xl px-2 py-2 text-left hover:bg-soft disabled:hover:bg-transparent"
+                        >
+                          <span className={`block break-words font-bold ${i.checked ? "text-slate-400 line-through" : "text-slate-900"}`}>{i.name}</span>
+                          <span className="block text-sm text-slate-500">
+                            {porPeso(i.unit) ? `${qtdParaCampo(i.quantity)} ${i.unit} × ` : `${qtdParaCampo(i.quantity)} × `}
+                            {formatarReais(i.unitPrice ?? i.price)}
+                            {i.wholesaleApplied && <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">atacado</span>}
+                            {i.unit && !porPeso(i.unit) && ` · ${i.unit}`}
+                            <QuemLancou pessoa={i.createdBy} />
+                          </span>
+                          {i.wholesaleHint && <span className="block text-sm font-medium text-amber-700">{textoDica(i.wholesaleHint)}</span>}
+                        </button>
+                        <span className="shrink-0 px-1 font-bold text-slate-900">{formatarReais(i.total)}</span>
+                        {editavel && (
+                          <button type="button" onClick={() => apagar(i)} className={`${botaoIcone} !text-red-600 hover:!bg-red-50`} aria-label={`Excluir ${i.name}`}>
+                            <FaTrashCan aria-hidden="true" />
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </>
           )}
+
+          {lista.receiptCheck && <ResultadoCupom conferencia={lista.receiptCheck} quando={lista.receiptCheckedAt} onApagar={podeMexer ? apagarConferencia : null} />}
+
+          {podeMexer && noCarrinho.length > 0 && (
+            <div className="mt-5 flex justify-center">
+              <button type="button" onClick={() => (ia ? setFolha({ tipo: "cupom" }) : setFolha({ tipo: "plano" }))} className={botaoSecundario}>
+                {ia ? <FaReceipt aria-hidden="true" /> : <FaLock aria-hidden="true" />}
+                {lista.receiptCheck ? "Conferir o cupom de novo" : "Conferir cupom fiscal"}
+              </button>
+            </div>
+          )}
+          {podeMexer && noCarrinho.length > 0 && !ia && <p className="mt-1 text-center text-sm text-slate-500">Disponível nos planos pagos</p>}
 
           {editavel && lista.items.length > 0 && (
             <div className="mt-5 flex justify-center">
@@ -608,7 +871,7 @@ function ListaMercado() {
             </div>
           )}
 
-          {podeEditar && (
+          {podeMexer && (
             <div className="mt-8 flex justify-center">
               <BotaoApagar texto="Excluir esta compra" pergunta="Excluir esta compra e todos os itens? Uma despesa já lançada continua nos lançamentos." onConfirmar={excluirLista} />
             </div>
@@ -646,15 +909,26 @@ function ListaMercado() {
                 }}
                 className={botaoSecundario}
               >
-                <FaCamera aria-hidden="true" /> Atualizar pela foto
+                {ia ? <FaCamera aria-hidden="true" /> : <FaLock aria-hidden="true" />} {itemAberto.pending ? "Fotografar o preço" : "Atualizar pela foto"}
               </button>
             </>
           }
         />
       )}
+      {folha?.tipo === "plano" && <FolhaPlanoPago onFechar={fecharFolha} />}
+      {folha?.tipo === "cupom" && lista && (
+        <FolhaCupom
+          lista={lista}
+          onFechar={fecharFolha}
+          onConferido={(nova) => {
+            receber(nova);
+            fecharFolha();
+          }}
+        />
+      )}
       {folha?.tipo === "foto-item" && (
         <FolhaItem
-          titulo="Atualizar pela foto"
+          titulo={folha.item.pending ? "Adicionar isto?" : "Atualizar pela foto"}
           inicial={folha.inicial}
           anterior={folha.item}
           aviso={folha.aviso}
