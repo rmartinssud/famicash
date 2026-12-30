@@ -93,21 +93,32 @@ function PagarFatura({ cartao, fatura, onFechar, onPago }) {
 function LinhaCompra({ l, mostrarQuem }) {
   const parcela = textoParcela(l);
   const estorno = Number(l.amount) < 0;
+  const selo = "shrink-0 rounded-full px-2 py-0.5 text-xs font-bold";
   return (
     <>
       <IconeCategoria categoria={l.category} />
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate font-bold text-slate-900">
-          {l.description}
-          {estorno && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">Estorno</span>}
-          {parcela && <span className="ml-2 rounded-full bg-soft px-2 py-0.5 text-xs font-bold text-primary">{parcela}</span>}
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[15px] font-bold text-slate-900 sm:text-base">{l.description}</span>
+            {estorno && <span className={`${selo} bg-emerald-100 text-emerald-700`}>Estorno</span>}
+            {parcela && <span className={`${selo} bg-soft text-primary`}>{parcela}</span>}
+          </span>
+          <span className={`shrink-0 whitespace-nowrap text-[15px] font-bold tabular-nums sm:text-base ${estorno ? "text-emerald-700" : "text-slate-900"}`}>
+            {formatarReais(l.amount)}
+          </span>
         </span>
-        <span className="block truncate text-sm text-slate-500">
-          {dataCurta(l.date)} · {l.category?.name ?? "Sem categoria"}
-          {mostrarQuem && <QuemLancou pessoa={l.createdBy} />}
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500 sm:text-sm">
+          <span className="shrink-0">{dataCurta(l.date)}</span>
+          <span aria-hidden="true" className="shrink-0">·</span>
+          <span className="truncate">{l.category?.name ?? "Sem categoria"}</span>
         </span>
+        {mostrarQuem && l.createdBy && (
+          <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
+            <QuemLancou pessoa={l.createdBy} semSeparador />
+          </span>
+        )}
       </span>
-      <span className={`shrink-0 font-bold ${estorno ? "text-emerald-700" : "text-slate-900"}`}>{formatarReais(l.amount)}</span>
     </>
   );
 }
