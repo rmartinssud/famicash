@@ -24,6 +24,10 @@ relacionados: lancamentos, alertas-por-email, transferencias, orcamentos, pergun
 
 Se precisar, você pode **escolher a fatura manualmente** no formulário da compra, de 1 mês antes até 2 meses depois.
 
+## Ver as compras da fatura
+
+Na tela da fatura, cada compra aparece no mesmo formato da lista de **Lançamentos**: na primeira linha, a descrição com o selo da parcela (ex.: 2/3) ou de **Estorno** e o valor; na segunda, a data e a categoria; na terceira, quem lançou (quando o espaço é compartilhado). Toque na compra para editar.
+
 ## Lançar uma compra no cartão
 
 1. Toque no botão **+** e escolha **Despesa cartão**.
