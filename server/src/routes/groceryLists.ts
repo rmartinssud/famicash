@@ -10,7 +10,7 @@ import { validateBody, validateQuery } from "../middleware/validate.js";
 import { valorPositivo, dataSchema, ZERO, partesLocais } from "../lib/money.js";
 import { consumirMensagemIA, exigirComprasIA, LimiteDoPlano, planoDoEspaco } from "../services/planos.js";
 import { provedorIA, type ArquivoIA } from "../services/whatsapp/ia.js";
-import { atualizarConferencia, compararCupom, itemDoCupom, precoDoItem, totalDosItens, type ResultadoConferencia } from "../services/comprasMercado.js";
+import { ajusteDaConferencia, ajusteParaBater, atualizarConferencia, compararCupom, itemDoCupom, precoDoItem, totalDosItens, type ResultadoConferencia } from "../services/comprasMercado.js";
 import { mesDaFatura } from "../services/cartoes.js";
 
 // ─────────────────────────────────────────────
@@ -37,6 +37,8 @@ const pessoa = { select: { id: true, name: true } } as const;
 const incluir = { createdBy: pessoa, items: { include: { createdBy: pessoa }, orderBy: { createdAt: "asc" } } } as const;
 
 export const totalDaLista = (itens: GroceryItem[]) => totalDosItens(itens);
+// Total que vale (tela, meta e despesa): itens + ajuste para bater com o cupom, se aplicado
+const totalComAjuste = (l: Pick<GroceryList, "receiptCheck">, itens: GroceryItem[]) => totalDosItens(itens).plus(ajusteDaConferencia(l.receiptCheck));
 
 // Situação da meta: "ok" (abaixo de 80%), "perto" (80% ou mais) ou "estourou" (100% ou mais)
 export function situacaoDaMeta(total: Prisma.Decimal, meta: Prisma.Decimal | null) {
@@ -51,7 +53,7 @@ const qtd = (q: Prisma.Decimal) => q.toDecimalPlaces(3).toString();
 type Acesso = { ai: boolean; canEdit: boolean; plan: string };
 
 function serializar(l: ListaCompleta, acesso?: Acesso) {
-  const total = totalDaLista(l.items);
+  const total = totalComAjuste(l, l.items);
   return {
     id: l.id,
     name: l.name,
@@ -363,6 +365,21 @@ groceryListsRouter.post("/:id/receipt-check/items", validateBody(acaoCupom), asy
   await tocarEDevolver(req, res);
 });
 
+// POST /api/grocery-lists/:id/receipt-check/adjust { apply } → apply=true: ajusta a lista para bater com o
+// valor pago (a parte da diferença sem item vira um ajuste no total); apply=false: desfaz o ajuste.
+groceryListsRouter.post("/:id/receipt-check/adjust", validateBody(z.object({ apply: z.boolean() })), async (req, res) => {
+  const l = await listaAtiva(req, res);
+  if (!l) return;
+  const c = l.receiptCheck as unknown as ResultadoConferencia | null;
+  if (!c) return res.status(400).json({ error: "Confira o cupom primeiro." });
+  const itens = await prisma.groceryItem.findMany({ where: { listId: l.id, price: { not: null } } });
+  const ajuste = (req.body as { apply: boolean }).apply ? ajusteParaBater(c, totalDaLista(itens)) : ZERO;
+  if (ajuste.abs().gt(1000)) return res.status(400).json({ error: "A diferença é grande demais para um ajuste. Confira os itens." });
+  const novo = { ...c, adjustment: ajuste.abs().lt("0.01") ? undefined : ajuste.toFixed(2) };
+  await prisma.groceryList.update({ where: { id: l.id }, data: { receiptCheck: novo as unknown as Prisma.InputJsonValue } });
+  await tocarEDevolver(req, res);
+});
+
 // ── Uma lista ─────────────────────────────────
 
 // GET /api/grocery-lists/:id → a lista com os itens (o app chama a cada ~5 s com a tela aberta)
@@ -501,7 +518,7 @@ groceryListsRouter.post("/:id/finish", validateBody(finalizar), async (req, res)
   if (!l) return;
   const { expense } = req.body as z.infer<typeof finalizar>;
   const itens = await prisma.groceryItem.findMany({ where: { listId: l.id } });
-  const total = totalDaLista(itens);
+  const total = totalComAjuste(l, itens);
   const comPreco = itens.filter((i) => i.price).length;
 
   let despesa: Prisma.TransactionUncheckedCreateInput | null = null;

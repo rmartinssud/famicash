@@ -3,7 +3,7 @@ titulo: Compras de mercado
 categoria: Planejamento
 ordem: 10.3
 resumo: Monte a lista em casa, toque no item no mercado e fotografe a etiqueta (com preço de atacado), acompanhe o total e a meta e confira o cupom fiscal no fim.
-palavras: mercado, supermercado, compras, compras de mercado, lista, lista de compras, lista do mercado, feira, etiqueta, preço, preco, foto, câmera, camera, tirar foto, ler preço, quantidade, quilo, kg, peso, total, meta, meta de gastos, limite, orçamento do mercado, família, familia, compartilhar, esposa, marido, filhos, ao mesmo tempo, excluir item, apagar item, desfazer, atualizar preço, finalizar, finalizar compra, lançar despesa, histórico, lista planejada, a comprar, planejar compra, sem preço, atacado, preço de atacado, leve mais, a partir de, consultor de preço, leitor de preço, cupom fiscal, nota fiscal, conferir cupom, conferência, erro do caixa, cobrança errada, cobrou a mais, vídeo, grátis, gratis, plano pago, cadeado
+palavras: mercado, supermercado, compras, compras de mercado, lista, lista de compras, lista do mercado, feira, etiqueta, preço, preco, foto, câmera, camera, tirar foto, ler preço, quantidade, quilo, kg, peso, total, meta, meta de gastos, limite, orçamento do mercado, família, familia, compartilhar, esposa, marido, filhos, ao mesmo tempo, excluir item, apagar item, desfazer, atualizar preço, finalizar, finalizar compra, lançar despesa, histórico, lista planejada, a comprar, planejar compra, sem preço, atacado, preço de atacado, leve mais, a partir de, consultor de preço, leitor de preço, cupom fiscal, nota fiscal, conferir cupom, conferência, erro do caixa, cobrança errada, cobrou a mais, diferença de centavos, arredondamento, ajustar valor, valor pago, vídeo, grátis, gratis, plano pago, cadeado
 relacionados: projetos-de-compra, lancamentos, cartoes-de-credito, familia-e-espacos, planos
 ---
 
@@ -94,6 +94,12 @@ Esqueceu de registrar algo, ou o caixa cobrou a **sacola plástica**? Na linha *
 
 - Toque em **Adicionar à lista**: o item entra na compra (já no carrinho) com o valor do cupom, e o **total é atualizado** na hora. Com vários, use **Adicionar todos**.
 - Não comprou aquilo? Toque em **Não comprei**. A linha fica marcada como **contestar no balcão** (dá para desfazer).
+
+### Diferença sem item (centavos a mais ou a menos)
+
+Às vezes o cupom dá alguns centavos a mais ou a menos e nenhum item explica. O app mostra esse valor separado e diz o motivo provável: **arredondamento** de item vendido por peso (kg), um **desconto** ou acréscimo, ou um item que a leitura não pegou (quando a soma dos itens lidos não fecha com o total impresso).
+
+Como o que vale é o **valor pago**, toque em **Ajustar para o valor pago**: a diferença vira um ajuste no total da compra, e a despesa é lançada com o valor do cupom. Mudou de ideia? Toque em **Desfazer ajuste**.
 
 Esqueceu algo que nem aparece no cupom? Use **Adicionar item** normalmente. Com tudo certo, toque em **Finalizar compra**.
 

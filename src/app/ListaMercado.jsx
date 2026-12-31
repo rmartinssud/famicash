@@ -636,6 +636,10 @@ function ListaMercado() {
     receber(await api(`/grocery-lists/${id}/receipt-check/items`, enviarJson("POST", { indexes, action })));
   }
 
+  async function ajustarCupom(apply) {
+    receber(await api(`/grocery-lists/${id}/receipt-check/adjust`, enviarJson("POST", { apply })));
+  }
+
   async function apagarConferencia() {
     try {
       receber(await api(`/grocery-lists/${id}/receipt-check`, { method: "DELETE" }));
@@ -856,7 +860,7 @@ function ListaMercado() {
             </>
           )}
 
-          {lista.receiptCheck && <ResultadoCupom conferencia={lista.receiptCheck} quando={lista.receiptCheckedAt} onApagar={podeMexer ? apagarConferencia : null} onAcao={editavel ? acaoCupom : null} />}
+          {lista.receiptCheck && <ResultadoCupom conferencia={lista.receiptCheck} quando={lista.receiptCheckedAt} onApagar={podeMexer ? apagarConferencia : null} onAcao={editavel ? acaoCupom : null} onAjustar={editavel ? ajustarCupom : null} />}
 
           {podeMexer && noCarrinho.length > 0 && (
             <div className="mt-5 flex justify-center">

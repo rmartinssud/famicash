@@ -58,6 +58,10 @@ export type ResultadoConferencia = {
   matched: number;
   ok: boolean;
   differences: Diferenca[];
+  itemsSum?: string; // soma dos itens lidos no cupom (compara com o total impresso)
+  adjustment?: string; // ajuste aplicado para a lista bater com o valor pago (+ ou −)
+  unexplained?: string; // parte da diferença que nenhum item explica (calculada ao mostrar)
+  unexplainedHint?: "leitura" | "arredondamento" | null;
 };
 
 // "ARROZ T.J. 5KG" → ["arroz", "5kg"]: sem acento, minúsculo, palavras com 3+ letras (ou com número)
@@ -147,20 +151,38 @@ export function compararCupom(lista: ItemConferido[], cupom: DadosCupom): Result
     matched: cobrado.size,
     ok: diferencas.length === 0 && difference.abs().lte(TOLERANCIA),
     differences: diferencas,
+    itemsSum: somaCupom.toFixed(2),
   };
 }
 
 // Total da lista muda depois da conferência (item esquecido adicionado, preço corrigido):
 // recalcula a diferença com os itens de agora, mantendo o total do cupom.
-export function atualizarConferencia(c: ResultadoConferencia, listTotal: Prisma.Decimal): ResultadoConferencia {
+// itensComPreco = total dos itens com preço; o ajuste (se aplicado) entra no total da lista.
+export function atualizarConferencia(c: ResultadoConferencia, itensComPreco: Prisma.Decimal): ResultadoConferencia {
+  const listTotal = itensComPreco.plus(D(c.adjustment));
   const difference = D(c.receiptTotal).minus(listTotal);
+  // O que os itens com diferença explicam; o resto não tem item (arredondamento, desconto, item não lido)
+  const explicado = c.differences.reduce((s, d) => s.plus(D(d.difference)), ZERO);
+  const resto = difference.minus(explicado);
+  const semItem = resto.abs().gte(TOLERANCIA);
+  const leitura = c.itemsSum != null && D(c.itemsSum).minus(D(c.receiptTotal)).abs().gte(TOLERANCIA);
   return {
     ...c,
     listTotal: listTotal.toFixed(2),
     difference: difference.toFixed(2),
-    ok: c.differences.length === 0 && difference.abs().lte(TOLERANCIA),
+    unexplained: semItem ? resto.toFixed(2) : "0.00",
+    unexplainedHint: semItem ? (leitura ? "leitura" : "arredondamento") : null,
+    ok: c.differences.length === 0 && difference.abs().lt(TOLERANCIA),
   };
 }
+
+// Ajuste para a lista bater com o valor pago: soma a parte sem item ao ajuste já aplicado
+export function ajusteParaBater(c: ResultadoConferencia, itensComPreco: Prisma.Decimal) {
+  const atual = atualizarConferencia(c, itensComPreco);
+  return D(c.adjustment).plus(D(atual.unexplained));
+}
+
+export const ajusteDaConferencia = (c: unknown) => D((c as ResultadoConferencia | null)?.adjustment);
 
 // Item da lista a partir de uma linha "fora da lista" do cupom (sacola, item esquecido)
 export function itemDoCupom(d: Diferenca) {

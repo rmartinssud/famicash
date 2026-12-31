@@ -306,6 +306,41 @@ describe("compras v2: conferência do cupom", () => {
     expect((await f.agent.post(`/api/grocery-lists/${id}/receipt-check/items`).send({ indexes: [0], action: "add" })).status).toBe(400);
   });
 
+  it("diferença sem item: explica e ajusta para o valor pago (entra no total e na despesa)", async () => {
+    const { f, id, ids } = await listaComPrecos();
+    definirProvedorIA(
+      falso({
+        lerCupom: async () => ({
+          itens: [
+            { nome: "ARROZ", quantidade: "1", precoUnitario: "27.90", total: "27.90", itemId: ids["Arroz Tio João 5 kg"] },
+            { nome: "LEITE", quantidade: "6", precoUnitario: "4.99", total: "29.94", itemId: ids["Leite Italac"] },
+            { nome: "CAFE", quantidade: "2", precoUnitario: "19.90", total: "39.80", itemId: ids["Café Pilão"] },
+            { nome: "SABAO", quantidade: "1", precoUnitario: "15.00", total: "15.00", itemId: ids["Sabão em pó"] },
+          ],
+          total: "112.98", // 0,34 a mais que a soma dos itens
+        }),
+      }),
+    );
+    const r = await f.agent.post(`/api/grocery-lists/${id}/receipt-check`).send({ files: [{ mime: "image/jpeg", data: JPG.toString("base64") }] });
+    expect(r.body.receiptCheck).toMatchObject({ difference: "0.34", unexplained: "0.34", unexplainedHint: "leitura", itemsSum: "112.64", ok: false, differences: [] });
+
+    const a = await f.agent.post(`/api/grocery-lists/${id}/receipt-check/adjust`).send({ apply: true });
+    expect(a.status, JSON.stringify(a.body)).toBe(200);
+    expect(a.body.total).toBe("112.98");
+    expect(a.body.receiptCheck).toMatchObject({ adjustment: "0.34", difference: "0.00", unexplained: "0.00", ok: true });
+
+    const d = await f.agent.post(`/api/grocery-lists/${id}/receipt-check/adjust`).send({ apply: false });
+    expect(d.body.total).toBe("112.64");
+    expect(d.body.receiptCheck.adjustment).toBeUndefined();
+
+    await f.agent.post(`/api/grocery-lists/${id}/receipt-check/adjust`).send({ apply: true });
+    const conta = await prisma.financialAccount.findFirstOrThrow({ where: { householdId: f.householdId, type: { not: "CREDIT_CARD" } } });
+    const fim = await f.agent.post(`/api/grocery-lists/${id}/finish`).send({ expense: { accountId: conta.id, date: "2026-12-31" } });
+    expect(fim.status, JSON.stringify(fim.body)).toBeLessThan(300);
+    const t = await prisma.transaction.findUniqueOrThrow({ where: { id: fim.body.transactionId } });
+    expect(t.amount.toFixed(2)).toBe("112.98");
+  });
+
   it("cupom que bate: ok; funciona também em lista finalizada e com 1 vídeo", async () => {
     const { f, id, ids } = await listaComPrecos();
     await f.agent.delete(`/api/grocery-lists/${id}/items/${ids["Sabão em pó"]}`);
