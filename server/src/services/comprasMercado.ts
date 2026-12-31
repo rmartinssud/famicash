@@ -76,7 +76,7 @@ function palavras(nome: string) {
 }
 
 // Reserva: casa pelo nome quando a IA não casou (pelo menos metade das palavras do menor nome)
-function parecidos(a: string, b: string) {
+export function parecidos(a: string, b: string) {
   const pa = palavras(a);
   const pb = new Set(palavras(b));
   if (!pa.length || !pb.size) return 0;

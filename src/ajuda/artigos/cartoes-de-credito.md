@@ -3,8 +3,8 @@ titulo: Cartões de crédito
 categoria: Cartões de crédito
 ordem: 7
 resumo: Fechamento, vencimento, em qual fatura cai cada compra, parcelas e como pagar a fatura.
-palavras: aviso de vencimento, alerta de fatura, lembrete, editar compra fatura paga, tag não salva, cartão, cartao de credito, fatura, limite, fechamento, vencimento, melhor dia de compra, parcela, parcelado, compra em andamento, ajustar parcela, valor da parcela, centavos, diferença de centavos, bater com o banco, pagar fatura, desfazer pagamento, despesa cartão, subcategoria, tags, observações, anexo, ignorar
-relacionados: lancamentos, alertas-por-email, transferencias, orcamentos, perguntas-frequentes, campos-extras-do-lancamento, calendario
+palavras: conferir fatura, conferência da fatura, aviso de vencimento, alerta de fatura, lembrete, editar compra fatura paga, tag não salva, cartão, cartao de credito, fatura, limite, fechamento, vencimento, melhor dia de compra, parcela, parcelado, compra em andamento, ajustar parcela, valor da parcela, centavos, diferença de centavos, bater com o banco, pagar fatura, desfazer pagamento, despesa cartão, subcategoria, tags, observações, anexo, ignorar
+relacionados: conferir-extrato, lancamentos, alertas-por-email, transferencias, orcamentos, perguntas-frequentes, campos-extras-do-lancamento, calendario
 ---
 
 ## Cadastrar um cartão
@@ -71,6 +71,10 @@ Começou a usar o app com uma compra parcelada pela metade? Ligue **Compra já e
 ## Aviso de vencimento por e-mail
 
 Alguns dias antes do vencimento (o padrão é **3 dias**), o Famicash manda um **e-mail** com o valor a pagar da fatura. Sai uma vez por fatura e só se ainda houver valor a pagar. Para ligar, desligar ou mudar os dias, veja [Alertas por e-mail](artigo:alertas-por-email).
+
+## Conferir a fatura com a do banco
+
+Na tela da fatura, toque em **Conferir fatura** e envie o PDF ou os prints da fatura do banco. A IA compara com as compras da fatura e sugere o que criar, corrigir ou excluir. Veja [Conferir extrato e fatura com a IA](artigo:conferir-extrato).
 
 ## Pagar a fatura
 

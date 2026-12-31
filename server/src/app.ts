@@ -29,6 +29,7 @@ import { educacaoRouter } from "./routes/educacao.js";
 import { adminEducacaoRouter } from "./routes/adminEducacao.js";
 import { seoRouter } from "./routes/seo.js";
 import { planoRouter, adminCuponsRouter } from "./routes/planos.js";
+import { statementChecksRouter, statementUploadRouter } from "./routes/statementChecks.js";
 import { LimiteDoPlano } from "./services/planos.js";
 
 export function createApp() {
@@ -75,6 +76,9 @@ export function createApp() {
   app.use("/api/grocery-lists/read-photo", groceryPhotoRouter);
   app.use("/api/grocery-lists/:id/receipt-check", groceryReceiptRouter);
 
+  // Conferir extrato: PDF/fotos (até 20 MB) lidos pela IA e descartados, antes do express.json()
+  app.use("/api/statement-checks", statementUploadRouter);
+
   app.use(express.json({ limit: "100kb" }));
 
   // Informa ao frontend quais opções de login estão ligadas
@@ -96,6 +100,7 @@ export function createApp() {
   app.use("/api/purchase-projects", purchaseProjectsRouter);
   app.use("/api/period-plans", periodPlansRouter);
   app.use("/api/grocery-lists", groceryListsRouter);
+  app.use("/api/statement-checks", statementChecksRouter);
   app.use("/api/debts", debtsRouter);
   app.use("/api/tags", tagsRouter);
   app.use("/api/attachments", attachmentsRouter);

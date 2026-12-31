@@ -11,6 +11,7 @@ import CampoSelect from "./componentes/CampoSelect.jsx";
 import FormDespesaCartao from "./componentes/FormDespesaCartao.jsx";
 import FormLancamento from "./componentes/FormLancamento.jsx";
 import ModalEstornoCartao from "./componentes/ModalEstornoCartao.jsx";
+import { BotaoConferirExtrato, FolhaConferirExtrato } from "./componentes/ConferirExtrato.jsx";
 import { cartao as estiloCartao, botaoIcone, botaoSecundario } from "./componentes/estilos.js";
 import { useMe } from "./useMe.js";
 import { QuemLancou } from "./componentes/Avatar.jsx";
@@ -127,7 +128,9 @@ function LinhaCompra({ l, mostrarQuem }) {
 function Fatura() {
   const { id } = useParams();
   const [busca, setBusca] = useSearchParams();
-  const { erroMe, podeEditar, compartilhado } = useMe();
+  const { me, erroMe, podeEditar, compartilhado } = useMe();
+  const podeUsarIA = Boolean(me) && me.plan?.id !== "GRATIS";
+  const [conferindo, setConferindo] = useState(false);
   const [cartao, setCartao] = useState(null);
   const [fatura, setFatura] = useState(null);
   const [erro, setErro] = useState("");
@@ -208,6 +211,11 @@ function Fatura() {
                 >
                   Pagar fatura
                 </button>
+              )}
+              {podeEditar && (
+                <BotaoConferirExtrato podeUsarIA={podeUsarIA} onClick={() => setConferindo(true)} className={`${botaoSecundario} mt-3 w-full`}>
+                  Conferir fatura
+                </BotaoConferirExtrato>
               )}
             </section>
           )}
@@ -312,6 +320,9 @@ function Fatura() {
             carregar();
           }}
         />
+      )}
+      {conferindo && cartao && faturaDoMes && (
+        <FolhaConferirExtrato conta={cartao} invoiceMonth={faturaDoMes.month} podeUsarIA={podeUsarIA} onFechar={() => setConferindo(false)} onMudou={carregar} />
       )}
       {compra && (
         <FormDespesaCartao

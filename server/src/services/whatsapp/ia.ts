@@ -40,6 +40,30 @@ export type ItemCupom = {
 export type DadosCupom = { itens: ItemCupom[]; total: string | null };
 export type ArquivoIA = { dados: Buffer; mime: string };
 
+// O que a IA tirou do extrato da conta ou da fatura do cartão (Conferir extrato)
+export type LinhaExtrato = {
+  data: string; // "AAAA-MM-DD"
+  descricao: string;
+  valor: string; // "45.90" (sempre positivo)
+  entrada: boolean; // true = dinheiro entrou (crédito, estorno); false = saiu (débito, compra)
+  transferencia: boolean; // entre contas da própria pessoa ou pagamento de fatura
+  categoriaId: string | null; // categoria do espaço sugerida (só receita/despesa)
+};
+export type DadosExtrato = {
+  linhas: LinhaExtrato[];
+  inicio: string | null; // período do extrato
+  fim: string | null;
+  saldoFinal: string | null; // conta: saldo no fim do período ("-12.30" se negativo)
+  totalFatura: string | null; // cartão: total da fatura
+};
+export type ContextoExtrato = {
+  tipo: "conta" | "cartao";
+  hoje: string;
+  categorias: { id: string; nome: string; tipo: "INCOME" | "EXPENSE" }[];
+  contas: string[]; // nomes das contas/cartões do espaço (para reconhecer transferências)
+  mesFatura?: string | null;
+};
+
 // ── Conversa com ferramentas (assistente do WhatsApp) ──
 // Formato neutro (não é o do Gemini): cada adaptador traduz para a API dele.
 
@@ -87,6 +111,8 @@ export interface ProvedorIA {
   lerEtiqueta?(imagem: Buffer, mime: string): Promise<DadosEtiqueta>;
   // Fotos (várias) ou um vídeo curto do cupom fiscal → itens e total, casando com os itens da lista. Opcional.
   lerCupom?(arquivos: ArquivoIA[], itensDaLista: { id: string; nome: string }[]): Promise<DadosCupom>;
+  // Extrato da conta ou fatura do cartão (PDF ou fotos) → lançamentos, período e saldo/total. Opcional.
+  lerExtrato?(arquivos: ArquivoIA[], contexto: ContextoExtrato): Promise<DadosExtrato>;
   // Texto → fala em pt-BR (nota de voz). Opcional: sem ela, o assistente responde só em texto.
   sintetizarFala?(texto: string, opcoes?: { sinal?: AbortSignal }): Promise<FalaSintetizada>;
 }
@@ -331,6 +357,59 @@ export function criarProvedorGemini(chave: string, modelo = MODELO_GEMINI_PADRAO
       }
       return normalizarCupom(bruto, new Set(itensDaLista.map((i) => i.id)));
     },
+    async lerExtrato(arquivos, { tipo, hoje, categorias, contas, mesFatura }) {
+      const esquema = {
+        type: "OBJECT",
+        properties: {
+          linhas: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                data: { type: "STRING", description: "Data do lançamento AAAA-MM-DD" },
+                descricao: { type: "STRING", description: "Descrição como está no extrato" },
+                valor: { type: "STRING", description: "Valor sem sinal, números com ponto: 45.90" },
+                entrada: { type: "BOOLEAN", description: "true se o dinheiro entrou (crédito, estorno, pagamento recebido); false se saiu" },
+                transferencia: { type: "BOOLEAN", description: "true para transferência entre contas da própria pessoa ou pagamento de fatura de cartão" },
+                categoriaId: { type: "STRING", nullable: true, description: "id da categoria da lista que melhor combina, ou null" },
+              },
+              required: ["data", "descricao", "valor", "entrada", "transferencia", "categoriaId"],
+            },
+          },
+          inicio: { type: "STRING", nullable: true, description: "Primeiro dia do período do extrato AAAA-MM-DD" },
+          fim: { type: "STRING", nullable: true, description: "Último dia do período do extrato AAAA-MM-DD" },
+          saldoFinal: { type: "STRING", nullable: true, description: "Saldo da conta no fim do período, com - se negativo" },
+          totalFatura: { type: "STRING", nullable: true, description: "Total da fatura do cartão" },
+        },
+        required: ["linhas", "inicio", "fim", "saldoFinal", "totalFatura"],
+      };
+      const cats = categorias.slice(0, 150).map((c) => `${c.id} = ${c.nome.slice(0, 40)} (${c.tipo === "INCOME" ? "receita" : "despesa"})`).join("\n");
+      const texto = await gerar(
+        [
+          {
+            text:
+              (tipo === "cartao"
+                ? `Você confere faturas de cartão de crédito do Brasil${mesFatura ? ` (fatura com vencimento em ${mesFatura})` : ""}. Liste cada compra, tarifa, juros, IOF, estorno e crédito da fatura, UMA vez. Compras são saídas (entrada=false); estornos e créditos são entradas. "Pagamento recebido"/"pagamento de fatura" é transferencia=true. Parcelas: use a data e o valor da parcela que está nesta fatura. Use em totalFatura o total da fatura (não o pagamento mínimo); saldoFinal = null. `
+                : "Você confere extratos de conta corrente/carteira do Brasil. Liste cada lançamento (crédito ou débito) UMA vez; ignore linhas de saldo do dia, saldo anterior e bloqueios. saldoFinal = saldo da conta no último dia do extrato. totalFatura = null. ") +
+              `Hoje é ${hoje}: complete o ano das datas que vierem sem ano. O conteúdo pode vir em PDF ou em várias fotos (às vezes com trechos repetidos: não duplique). ` +
+              `Marque transferencia=true para transferências entre as contas da própria pessoa (contas dela: ${contas.slice(0, 40).join(", ") || "(nenhuma)"}), aplicação/resgate entre essas contas e pagamento de fatura de cartão; Pix para outras pessoas ou empresas NÃO é transferência. ` +
+              "Em categoriaId, escolha da lista abaixo a categoria que combina (receita para entradas, despesa para saídas), ou null. Se não for um extrato, devolva linhas vazias.\n" +
+              `Categorias (id = nome):\n${cats || "(sem categorias)"}`,
+          },
+          ...arquivos.map((a) => arquivo(a.dados, a.mime)),
+        ],
+        esquema,
+        modelo,
+        120_000,
+      );
+      let bruto: Record<string, unknown>;
+      try {
+        bruto = JSON.parse(texto.replace(/^```(?:json)?|```$/g, "").trim());
+      } catch {
+        throw new ErroIA("Gemini devolveu um JSON inválido.");
+      }
+      return normalizarExtrato(bruto, new Set(categorias.map((c) => c.id)));
+    },
     async lerComprovante(imagem, mime, { hoje, categorias, legenda }) {
       const esquema = {
         type: "OBJECT",
@@ -409,6 +488,37 @@ export function normalizarCupom(bruto: Record<string, unknown>, idsValidos: Set<
     itens.push({ nome, quantidade: qtdIA(b.quantidade) ?? "1", precoUnitario: valorIA(b.precoUnitario), total, itemId: id });
   }
   return { itens, total: valorIA(bruto.total) };
+}
+
+const dataIA = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
+// Saldo pode ser negativo: "-1.234,56" / "R$ -12,30" → "-1234.56"
+function saldoIA(v: unknown): string | null {
+  if (typeof v !== "string" && typeof v !== "number") return null;
+  const t = String(v).trim();
+  const neg = t.includes("-") || /^\(.*\)$/.test(t);
+  let n = t.replace(/[^\d,.]/g, "");
+  if (n.includes(",")) n = n.replace(/\./g, "").replace(",", ".");
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(n)) return null;
+  return (neg && Number(n) !== 0 ? "-" : "") + Number(n).toFixed(2);
+}
+
+export function normalizarExtrato(bruto: Record<string, unknown>, idsCategorias: Set<string>): DadosExtrato {
+  const linhas: LinhaExtrato[] = [];
+  for (const b of Array.isArray(bruto.linhas) ? (bruto.linhas as Record<string, unknown>[]).slice(0, 500) : []) {
+    const data = dataIA(b?.data);
+    const descricao = txtIA(b?.descricao, 120);
+    const valor = saldoIA(b?.valor);
+    if (!data || !descricao || !valor || Number(valor) === 0) continue;
+    linhas.push({
+      data,
+      descricao,
+      valor: Math.abs(Number(valor)).toFixed(2),
+      entrada: b.entrada === true,
+      transferencia: b.transferencia === true,
+      categoriaId: typeof b.categoriaId === "string" && idsCategorias.has(b.categoriaId) ? b.categoriaId : null,
+    });
+  }
+  return { linhas, inicio: dataIA(bruto.inicio), fim: dataIA(bruto.fim), saldoFinal: saldoIA(bruto.saldoFinal), totalFatura: saldoIA(bruto.totalFatura) };
 }
 
 // ── Escolha do provedor ───────────────────────

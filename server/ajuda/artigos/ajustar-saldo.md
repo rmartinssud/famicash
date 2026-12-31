@@ -4,7 +4,7 @@ categoria: Contas e saldos
 ordem: 3
 resumo: Como corrigir a diferença com o Ajustar saldo e o que conferir antes.
 palavras: ajustar saldo, ajuste de saldo, diferença, saldo errado, saldo diferente, corrigir saldo, conferir
-relacionados: contas, transferencias, perguntas-frequentes
+relacionados: contas, conferir-extrato, transferencias, perguntas-frequentes
 ---
 
 ## Antes de ajustar, confira
@@ -14,7 +14,7 @@ Muitas vezes a diferença tem uma causa simples:
 - **Saldo inicial e data**: o saldo inicial da conta é o valor do dia em que você começou. Se ele estiver errado, todo o resto fica errado também. Veja em [Contas](artigo:contas).
 - **Lançamentos pendentes**: um lançamento sem **Efetivada** ligado não mexe no saldo. Se já foi pago ou recebido, abra e marque como efetivado.
 - **Transferências**: dinheiro que foi de uma conta para outra precisa ser lançado como [transferência](artigo:transferencias), com origem e destino certos.
-- **Lançamentos repetidos ou esquecidos**: compare o extrato do banco com a aba **Extrato** em Lançamentos.
+- **Lançamentos repetidos ou esquecidos**: compare o extrato do banco com a aba **Extrato** em Lançamentos, ou use o [Conferir extrato](artigo:conferir-extrato) para a IA comparar por você.
 
 ## Ajustar saldo
 
