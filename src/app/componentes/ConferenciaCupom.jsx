@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { FaCamera, FaImages, FaReceipt, FaXmark, FaCircleCheck, FaTriangleExclamation } from "react-icons/fa6";
+import { FaCamera, FaImages, FaReceipt, FaXmark, FaCircleCheck, FaTriangleExclamation, FaPlus } from "react-icons/fa6";
 import Modal from "./Modal.jsx";
 import Alerta from "../../auth/Alerta.jsx";
 import { cartao, botaoSecundario } from "./estilos.js";
@@ -148,9 +148,25 @@ const TIPOS = {
 const qtd = (q) => String(Number(q)).replace(".", ",");
 
 // Resultado guardado na lista (só o resumo)
-export function ResultadoCupom({ conferencia, quando, onApagar }) {
+// onAcao(indexes, action): "add" (vira item da lista), "contest" (não comprei) ou "uncontest"
+export function ResultadoCupom({ conferencia, quando, onApagar, onAcao }) {
   const c = conferencia;
   const dif = Number(c.difference);
+  const [ocupado, setOcupado] = useState(false);
+  const [erroAcao, setErroAcao] = useState("");
+  const faltantes = c.differences.map((d, i) => (d.kind === "fora_da_lista" && !d.contested ? i : -1)).filter((i) => i >= 0);
+  const contestadas = c.differences.filter((d) => d.contested || d.kind === "preco" || d.kind === "quantidade").length;
+  async function agir(indexes, action) {
+    setOcupado(true);
+    setErroAcao("");
+    try {
+      await onAcao(indexes, action);
+    } catch (falha) {
+      setErroAcao(falha.message);
+    } finally {
+      setOcupado(false);
+    }
+  }
   return (
     <section aria-label="Conferência do cupom" className={`${cartao} mt-5`}>
       <div className="flex items-start gap-2">
@@ -166,6 +182,19 @@ export function ResultadoCupom({ conferencia, quando, onApagar }) {
           {quando && <p className="text-xs text-slate-500">Conferido em {new Date(quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p>}
         </div>
       </div>
+      <Alerta>{erroAcao}</Alerta>
+      {onAcao && faltantes.length > 0 && (
+        <p className="mt-3 text-sm text-slate-700">
+          Itens do cupom que não estavam na lista (sacola, algo que esqueceu de registrar): toque em <strong>Adicionar à lista</strong> e o total é atualizado. Se não comprou, toque em <strong>Não comprei</strong>.
+        </p>
+      )}
+      {onAcao && faltantes.length > 1 && (
+        <div className="mt-2">
+          <button type="button" disabled={ocupado} onClick={() => agir(faltantes, "add")} className={botaoSecundario}>
+            <FaPlus aria-hidden="true" /> Adicionar todos ({faltantes.length})
+          </button>
+        </div>
+      )}
       {c.differences.length > 0 && (
         <ul className="mt-3 divide-y divide-slate-100">
           {c.differences.map((d, i) => (
@@ -179,11 +208,31 @@ export function ResultadoCupom({ conferencia, quando, onApagar }) {
                 {d.kind === "nao_cobrado" && `: ${formatarReais(d.expected)}`}
               </p>
               {d.receiptName && d.kind !== "fora_da_lista" && <p className="text-xs text-slate-500">No cupom: {d.receiptName}</p>}
+              {d.contested && <p className="mt-1 inline-block rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700">Não comprei · contestar no balcão</p>}
+              {onAcao && d.kind === "fora_da_lista" && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {d.contested ? (
+                    <button type="button" disabled={ocupado} onClick={() => agir([i], "uncontest")} className="min-h-11 px-2 text-sm font-bold text-slate-600 underline">
+                      Desfazer
+                    </button>
+                  ) : (
+                    <>
+                      <button type="button" disabled={ocupado} onClick={() => agir([i], "add")} className={botaoSecundario}>
+                        <FaPlus aria-hidden="true" /> Adicionar à lista
+                      </button>
+                      <button type="button" disabled={ocupado} onClick={() => agir([i], "contest")} className="min-h-11 rounded-full px-4 text-sm font-bold text-red-700 hover:bg-red-50">
+                        Não comprei
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {!c.ok && <p className="mt-3 text-sm text-slate-600">Achou um erro do caixa? Mostre esta tela no balcão de atendimento do mercado.</p>}
+      {!c.ok && contestadas > 0 && <p className="mt-3 text-sm text-slate-600">Cobrança de item que não comprou, quantidade maior ou preço diferente? Mostre esta tela no balcão de atendimento do mercado.</p>}
+      {!c.ok && <p className="mt-2 text-sm text-slate-600">Esqueceu algo que o cupom não mostrou? Use Adicionar item. Quando estiver tudo certo, finalize a compra.</p>}
       {onApagar && (
         <div className="mt-2 flex justify-end">
           <button type="button" onClick={onApagar} className="min-h-11 px-2 text-sm font-bold text-slate-500 underline">

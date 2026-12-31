@@ -88,9 +88,22 @@ O app lê os itens do cupom, encontra cada um na sua lista (mesmo com os nomes a
 - **Na lista, mas não foi cobrado**.
 - A **diferença do total**: se pagou a mais ou a menos que a lista.
 
-Achou um erro? Mostre a tela no balcão de atendimento do mercado. A conferência funciona também com a compra já finalizada. Só entram os itens **com preço** (os "a comprar" que você não pegou ficam de fora).
+### Item do cupom que não estava na lista
+
+Esqueceu de registrar algo, ou o caixa cobrou a **sacola plástica**? Na linha **Cobrado, mas não está na lista**:
+
+- Toque em **Adicionar à lista**: o item entra na compra (já no carrinho) com o valor do cupom, e o **total é atualizado** na hora. Com vários, use **Adicionar todos**.
+- Não comprou aquilo? Toque em **Não comprei**. A linha fica marcada como **contestar no balcão** (dá para desfazer).
+
+Esqueceu algo que nem aparece no cupom? Use **Adicionar item** normalmente. Com tudo certo, toque em **Finalizar compra**.
+
+Achou um erro do caixa (item que não comprou, quantidade maior ou preço diferente)? Mostre a tela no balcão de atendimento do mercado. A conferência funciona também com a compra já finalizada (aí só dá para consultar, sem adicionar itens). Só entram os itens **com preço** (os "a comprar" que você não pegou ficam de fora).
 
 **As fotos e o vídeo do cupom não ficam guardados.** Só o resumo da conferência fica salvo na compra, e você pode apagá-lo em **Apagar conferência**.
+
+## A lista fica salva
+
+Cada item é salvo na hora, no servidor. Pode sair da tela, consultar outra parte do app ou fechar o app: ao voltar em **Compras de mercado**, a compra em andamento está lá com todos os itens, até você finalizar.
 
 ## Compartilhar com a família
 

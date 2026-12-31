@@ -10,7 +10,7 @@ import { validateBody, validateQuery } from "../middleware/validate.js";
 import { valorPositivo, dataSchema, ZERO, partesLocais } from "../lib/money.js";
 import { consumirMensagemIA, exigirComprasIA, LimiteDoPlano, planoDoEspaco } from "../services/planos.js";
 import { provedorIA, type ArquivoIA } from "../services/whatsapp/ia.js";
-import { compararCupom, precoDoItem, totalDosItens, type ResultadoConferencia } from "../services/comprasMercado.js";
+import { atualizarConferencia, compararCupom, itemDoCupom, precoDoItem, totalDosItens, type ResultadoConferencia } from "../services/comprasMercado.js";
 import { mesDaFatura } from "../services/cartoes.js";
 
 // ─────────────────────────────────────────────
@@ -62,7 +62,8 @@ function serializar(l: ListaCompleta, acesso?: Acesso) {
     itemCount: l.items.length,
     pendingCount: l.items.filter((i) => !i.price).length,
     access: acesso,
-    receiptCheck: (l.receiptCheck as ResultadoConferencia | null) ?? null,
+    // O total da lista é sempre o de agora (inclui itens adicionados depois da conferência)
+    receiptCheck: l.receiptCheck ? atualizarConferencia(l.receiptCheck as unknown as ResultadoConferencia, totalDaLista(l.items.filter((i) => i.price))) : null,
     receiptCheckedAt: l.receiptCheckedAt?.toISOString() ?? null,
     createdBy: l.createdBy,
     finishedAt: l.finishedAt?.toISOString() ?? null,
@@ -328,6 +329,38 @@ groceryListsRouter.delete("/:id/receipt-check", async (req, res) => {
   if (!(await listaEditavel(req, res))) return;
   await prisma.groceryList.update({ where: { id: String(req.params.id) }, data: { receiptCheck: Prisma.DbNull, receiptCheckedAt: null } });
   await devolver(req, res);
+});
+
+// POST /api/grocery-lists/:id/receipt-check/items { indexes: number[], action: "add" | "contest" | "uncontest" }
+// Linhas "cobrado, mas não está na lista": "add" vira item da lista (no carrinho) e sai das diferenças;
+// "contest" marca "Não comprei" (fica para contestar no balcão); "uncontest" desfaz.
+const acaoCupom = z.object({
+  indexes: z.array(z.number().int().min(0)).min(1, "Escolha um item.").max(100),
+  action: z.enum(["add", "contest", "uncontest"]),
+});
+groceryListsRouter.post("/:id/receipt-check/items", validateBody(acaoCupom), async (req, res) => {
+  const l = await listaAtiva(req, res);
+  if (!l) return;
+  const c = l.receiptCheck as unknown as ResultadoConferencia | null;
+  if (!c) return res.status(400).json({ error: "Confira o cupom primeiro." });
+  const d = req.body as z.infer<typeof acaoCupom>;
+  const escolhidas = [...new Set(d.indexes)];
+  if (escolhidas.some((i) => c.differences[i]?.kind !== "fora_da_lista")) return res.status(400).json({ error: "Esse item não está mais entre as diferenças. Atualize a tela." });
+  if (d.action === "add") {
+    const total = await prisma.groceryItem.count({ where: { listId: l.id } });
+    if (total + escolhidas.length > MAX_ITENS) return res.status(400).json({ error: `Até ${MAX_ITENS} itens por lista.` });
+    const novos = escolhidas.map((i) => ({ ...itemDoCupom(c.differences[i]), listId: l.id, checked: true, createdById: req.user!.id }));
+    const resto = { ...c, differences: c.differences.filter((_, i) => !escolhidas.includes(i)) };
+    await prisma.$transaction([
+      prisma.groceryItem.createMany({ data: novos }),
+      prisma.groceryList.update({ where: { id: l.id }, data: { receiptCheck: resto as unknown as Prisma.InputJsonValue } }),
+    ]);
+  } else {
+    const marcar = d.action === "contest";
+    const novo = { ...c, differences: c.differences.map((x, i) => (escolhidas.includes(i) ? { ...x, contested: marcar } : x)) };
+    await prisma.groceryList.update({ where: { id: l.id }, data: { receiptCheck: novo as unknown as Prisma.InputJsonValue } });
+  }
+  await tocarEDevolver(req, res);
 });
 
 // ── Uma lista ─────────────────────────────────
