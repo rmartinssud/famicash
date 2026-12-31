@@ -5,6 +5,8 @@ import AppLayout from "./AppLayout.jsx";
 import BotaoAjuda from "./componentes/BotaoAjuda.jsx";
 import FormAjusteSaldo from "./componentes/FormAjusteSaldo.jsx";
 import FormConta from "./componentes/FormConta.jsx";
+import Modal from "./componentes/Modal.jsx";
+import { BotaoConferirExtrato, FolhaConferirExtrato } from "./componentes/ConferirExtrato.jsx";
 import { LinhaConta, Saldo } from "./componentes/ListaContas.jsx";
 import { cartao } from "./componentes/estilos.js";
 import { useMe } from "./useMe.js";
@@ -13,12 +15,14 @@ import { api, formatarReais } from "../lib/api.js";
 
 // Lista de contas (carteira, banco e investimentos) com saldo atual. Cartões ficam em "Cartões de crédito".
 function Contas() {
-  const { erroMe, podeEditar } = useMe();
+  const { me, erroMe, podeEditar } = useMe();
+  const podeUsarIA = Boolean(me) && me.plan?.id !== "GRATIS";
   const [contas, setContas] = useState(null);
   const [erro, setErro] = useState("");
   const [edicao, setEdicao] = useState(null);
   const [ajuste, setAjuste] = useState(null);
   const [aviso, setAviso] = useState("");
+  const [conferir, setConferir] = useState(null); // conta escolhida ou "escolher"
 
   const carregar = useCallback(() => {
     api("/accounts")
@@ -52,14 +56,17 @@ function Contas() {
           <BotaoAjuda artigo="contas" assunto="contas" />
         </div>
         {podeEditar && (
-          <button
-            type="button"
-            onClick={() => setEdicao("nova")}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 font-bold text-white shadow transition hover:bg-primary-dark focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/40"
-          >
-            <FaPlus aria-hidden="true" />
-            Nova conta
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <BotaoConferirExtrato podeUsarIA={podeUsarIA} onClick={() => setConferir(contas?.length === 1 ? contas[0] : "escolher")} />
+            <button
+              type="button"
+              onClick={() => setEdicao("nova")}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 font-bold text-white shadow transition hover:bg-primary-dark focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/40"
+            >
+              <FaPlus aria-hidden="true" />
+              Nova conta
+            </button>
+          </div>
         )}
       </div>
       <p className="mt-2 text-slate-600">
@@ -120,6 +127,10 @@ function Contas() {
             setAviso("");
             setAjuste(c);
           }}
+          onConferir={(c) => {
+            setEdicao(null);
+            setConferir(c);
+          }}
         />
       )}
       {ajuste && (
@@ -133,6 +144,20 @@ function Contas() {
           }}
         />
       )}
+      {conferir === "escolher" && (
+        <Modal titulo="Conferir extrato de qual conta?" onFechar={() => setConferir(null)}>
+          <ul className="divide-y divide-slate-100">
+            {(contas ?? []).map((c) => (
+              <li key={c.id}>
+                <button type="button" onClick={() => setConferir(c)} className="flex w-full items-center gap-3 rounded-2xl px-2 py-3 transition hover:bg-soft focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
+                  <LinhaConta conta={c} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Modal>
+      )}
+      {conferir && conferir !== "escolher" && <FolhaConferirExtrato conta={conferir} podeUsarIA={podeUsarIA} onFechar={() => setConferir(null)} onMudou={carregar} />}
     </AppLayout>
   );
 }

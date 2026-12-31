@@ -4,7 +4,7 @@ categoria: Contas e saldos
 ordem: 2
 resumo: Cadastrar banco, carteira e investimentos, saldo inicial, cheque especial e as opções de cada conta.
 palavras: conta corrente, carteira, investimento, banco, saldo inicial, cheque especial, limite, conta padrão, ignorar nos totais, fora dos totais, apagar conta, logo, número da conta
-relacionados: ajustar-saldo, transferencias, cartoes-de-credito
+relacionados: ajustar-saldo, conferir-extrato, transferencias, cartoes-de-credito
 ---
 
 As contas são os lugares onde o seu dinheiro fica: conta no banco, dinheiro na carteira, investimentos. Cartões de crédito ficam numa tela própria, veja [Cartões de crédito](artigo:cartoes-de-credito).
@@ -52,3 +52,5 @@ Os lançamentos da conta são apagados junto, e os **anexos** deles (fotos e PDF
 ## O saldo não bate com o do banco?
 
 Use o **Ajustar saldo**. Veja o passo a passo em [Saldo não bate com o banco?](artigo:ajustar-saldo).
+
+Para achar o que está faltando ou sobrando, use o **Conferir extrato**: envie o extrato do banco e a IA compara com o app. Veja [Conferir extrato e fatura com a IA](artigo:conferir-extrato).

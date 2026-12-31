@@ -15,6 +15,7 @@ import {
   FaCircleInfo,
   FaEllipsisVertical,
   FaScaleBalanced,
+  FaMagnifyingGlassDollar,
   FaTrashCan,
 } from "react-icons/fa6";
 import FolhaCheia from "./FolhaCheia.jsx";
@@ -79,8 +80,8 @@ function LinhaInterruptor({ Icone, texto, ligado, onMudar, desabilitado = false 
   );
 }
 
-// Menu ⋮ do topo (só na edição): Ajustar saldo e Apagar conta
-function MenuConta({ onAjustar, onApagar }) {
+// Menu ⋮ do topo (só na edição): Ajustar saldo, Conferir extrato e Apagar conta
+function MenuConta({ onAjustar, onConferir, onApagar }) {
   const [aberto, setAberto] = useState(false);
   const ref = useRef(null);
 
@@ -105,6 +106,12 @@ function MenuConta({ onAjustar, onApagar }) {
             <FaScaleBalanced aria-hidden="true" className="text-slate-500" />
             Ajustar saldo
           </button>
+          {onConferir && (
+            <button type="button" role="menuitem" className={`${item} text-slate-800`} onClick={() => { setAberto(false); onConferir(); }}>
+              <FaMagnifyingGlassDollar aria-hidden="true" className="text-slate-500" />
+              Conferir extrato
+            </button>
+          )}
           <button type="button" role="menuitem" className={`${item} text-red-700`} onClick={() => { setAberto(false); onApagar(); }}>
             <FaTrashCan aria-hidden="true" />
             Apagar conta
@@ -117,7 +124,7 @@ function MenuConta({ onAjustar, onApagar }) {
 
 // Formulário de conta em tela cheia (Nova conta / Editando conta), no mesmo visual de Nova despesa.
 // conta = null cria; um objeto da API edita.
-function FormConta({ conta, onFechar, onSalvo, onAjustar }) {
+function FormConta({ conta, onFechar, onSalvo, onAjustar, onConferir }) {
   const editando = Boolean(conta);
   const ids = useId();
   const id = (nome) => `${ids}-${nome}`;
@@ -203,7 +210,7 @@ function FormConta({ conta, onFechar, onSalvo, onAjustar }) {
       onFechar={onFechar}
       salvando={salvando}
       corSalvar="bg-blue-600 hover:bg-blue-700"
-      extraTopo={editando ? <MenuConta onAjustar={() => onAjustar(conta)} onApagar={() => setConfirmarApagar(true)} /> : null}
+      extraTopo={editando ? <MenuConta onAjustar={() => onAjustar(conta)} onConferir={onConferir && conta?.type !== "CREDIT_CARD" ? () => onConferir(conta) : null} onApagar={() => setConfirmarApagar(true)} /> : null}
     >
       <form id={formId} onSubmit={salvar} noValidate>
         {erro && (

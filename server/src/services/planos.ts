@@ -180,6 +180,13 @@ export async function exigirComprasIA(householdId: string) {
   return plano;
 }
 
+// Conferir extrato pela IA: mesmos planos da IA de compras (pagos e teste)
+export async function exigirConferenciaIA(householdId: string) {
+  const { plano } = await planoDoEspaco(householdId);
+  if (!plano.comprasIA) throw new LimiteDoPlano(MENSAGEM_COMPRAS_PAGO.replace("Disponível", "A conferência de extrato está disponível"));
+  return plano;
+}
+
 export async function vozLiberada(householdId: string) {
   return (await planoDoEspaco(householdId)).plano.voz;
 }

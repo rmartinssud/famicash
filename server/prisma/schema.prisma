@@ -204,6 +204,7 @@ model Household {
   purchasePlanSettings PurchasePlanSettings?
   periodPlans          PeriodPlan[]
   groceryLists         GroceryList[]
+  statementChecks      StatementCheck[]
 
   alertPreferences AlertPreference[]
   sentAlerts       SentAlert[]
@@ -297,6 +298,7 @@ model FinancialAccount {
   budgetLinks     BudgetAccount[]
   goals           Goal[]
   debts           Debt[]
+  statementChecks StatementCheck[]
 
   @@index([householdId])
   @@map("financial_accounts")
@@ -1343,4 +1345,25 @@ model GroceryItem {
 
   @@index([listId])
   @@map("grocery_items")
+}
+
+// Conferência de extrato/fatura pela IA: guarda SÓ o resumo (sugestões e o que foi aplicado).
+// O PDF/as fotos nunca são guardados. kind: "ACCOUNT" (conta corrente) ou "CARD" (fatura do cartão).
+model StatementCheck {
+  id           String   @id @default(cuid())
+  householdId  String
+  accountId    String
+  createdById  String?
+  kind         String
+  periodStart  DateTime
+  periodEnd    DateTime
+  invoiceMonth String? // cartão: mês da fatura ("AAAA-MM")
+  result       Json
+  createdAt    DateTime @default(now())
+
+  household Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  account   FinancialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, accountId, createdAt])
+  @@map("statement_checks")
 }

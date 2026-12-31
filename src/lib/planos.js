@@ -17,7 +17,7 @@ export const PLANOS = [
     precoAnual: 99.9,
     precoMensal: 11.9,
     descricao: "Para a casa toda registrar junto.",
-    itens: ["Contas, cartões, dívidas, objetivos e projetos de compra ilimitados", "Planejamento mensal e trimestral", "Até 4 pessoas", "300 mensagens/mês no assistente do WhatsApp", "1 GB de anexos", "Mercado: foto da etiqueta, conferência do cupom e lista editada pela família"],
+    itens: ["Contas, cartões, dívidas, objetivos e projetos de compra ilimitados", "Planejamento mensal e trimestral", "Até 4 pessoas", "300 mensagens/mês no assistente do WhatsApp", "1 GB de anexos", "Mercado: foto da etiqueta, conferência do cupom e lista editada pela família", "Conferir extrato e fatura com IA"],
     destaque: true,
   },
   {
