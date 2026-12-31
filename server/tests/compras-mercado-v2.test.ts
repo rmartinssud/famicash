@@ -262,6 +262,50 @@ describe("compras v2: conferência do cupom", () => {
     expect(apagado.body.receiptCheck).toBeNull();
   });
 
+  it("itens fora da lista: adicionar atualiza o total; 'Não comprei' marca para contestar", async () => {
+    const { f, id } = await listaComPrecos();
+    definirProvedorIA(
+      falso({
+        lerCupom: async () => ({
+          itens: [
+            { nome: "SACOLA PLASTICA", quantidade: "2", precoUnitario: "0.25", total: "0.50", itemId: null },
+            { nome: "CHOCOLATE LACTA", quantidade: "1", precoUnitario: "8.50", total: "8.50", itemId: null },
+            { nome: "QUEIJO MUSSARELA", quantidade: "0.347", precoUnitario: "39.90", total: "13.85", itemId: null },
+          ],
+          total: "22.85",
+        }),
+      }),
+    );
+    const r = await f.agent.post(`/api/grocery-lists/${id}/receipt-check`).send({ files: [{ mime: "image/jpeg", data: JPG.toString("base64") }] });
+    expect(r.status).toBe(200);
+    const fora = r.body.receiptCheck.differences.map((d: { kind: string }, i: number) => (d.kind === "fora_da_lista" ? i : -1)).filter((i: number) => i >= 0);
+    expect(fora).toHaveLength(3);
+    const idx = (nome: string) => r.body.receiptCheck.differences.findIndex((d: { name: string }) => d.name === nome);
+
+    // Não comprei → marcado; desfazer volta
+    let a = await f.agent.post(`/api/grocery-lists/${id}/receipt-check/items`).send({ indexes: [idx("CHOCOLATE LACTA")], action: "contest" });
+    expect(a.status).toBe(200);
+    expect(a.body.receiptCheck.differences.find((d: { name: string }) => d.name === "CHOCOLATE LACTA").contested).toBe(true);
+
+    // Adicionar sacola e queijo: viram itens no carrinho e o total da lista e a diferença mudam
+    a = await f.agent.post(`/api/grocery-lists/${id}/receipt-check/items`).send({ indexes: [idx("SACOLA PLASTICA"), idx("QUEIJO MUSSARELA")], action: "add" });
+    expect(a.status, JSON.stringify(a.body)).toBe(200);
+    const sacola = a.body.items.find((i: { name: string }) => i.name === "SACOLA PLASTICA");
+    expect(sacola).toMatchObject({ price: "0.25", quantity: "2", checked: true, total: "0.50" });
+    const queijo = a.body.items.find((i: { name: string }) => i.name === "QUEIJO MUSSARELA");
+    expect(queijo).toMatchObject({ price: "39.91", quantity: "0.347", total: "13.85" }); // peso: preço por kg fecha o total no centavo
+    expect(a.body.total).toBe("126.99");
+    expect(a.body.receiptCheck.listTotal).toBe("126.99");
+    expect(a.body.receiptCheck.differences.some((d: { name: string }) => d.name === "SACOLA PLASTICA")).toBe(false);
+    expect(a.body.receiptCheck.differences.find((d: { name: string }) => d.name === "CHOCOLATE LACTA").contested).toBe(true);
+
+    // Índice que não é "fora da lista" → 400; sem conferência → 400
+    const naoCobrado = a.body.receiptCheck.differences.findIndex((d: { kind: string }) => d.kind === "nao_cobrado");
+    expect((await f.agent.post(`/api/grocery-lists/${id}/receipt-check/items`).send({ indexes: [naoCobrado], action: "add" })).status).toBe(400);
+    await f.agent.delete(`/api/grocery-lists/${id}/receipt-check`);
+    expect((await f.agent.post(`/api/grocery-lists/${id}/receipt-check/items`).send({ indexes: [0], action: "add" })).status).toBe(400);
+  });
+
   it("cupom que bate: ok; funciona também em lista finalizada e com 1 vídeo", async () => {
     const { f, id, ids } = await listaComPrecos();
     await f.agent.delete(`/api/grocery-lists/${id}/items/${ids["Sabão em pó"]}`);

@@ -47,6 +47,7 @@ export type Diferenca = {
   expected: string | null; // total esperado pela lista
   charged: string | null; // total cobrado no cupom
   difference: string; // cobrado − esperado (positivo = pagou a mais)
+  contested?: boolean; // "Não comprei": fica para contestar no balcão
 };
 
 export type ResultadoConferencia = {
@@ -147,4 +148,26 @@ export function compararCupom(lista: ItemConferido[], cupom: DadosCupom): Result
     ok: diferencas.length === 0 && difference.abs().lte(TOLERANCIA),
     differences: diferencas,
   };
+}
+
+// Total da lista muda depois da conferência (item esquecido adicionado, preço corrigido):
+// recalcula a diferença com os itens de agora, mantendo o total do cupom.
+export function atualizarConferencia(c: ResultadoConferencia, listTotal: Prisma.Decimal): ResultadoConferencia {
+  const difference = D(c.receiptTotal).minus(listTotal);
+  return {
+    ...c,
+    listTotal: listTotal.toFixed(2),
+    difference: difference.toFixed(2),
+    ok: c.differences.length === 0 && difference.abs().lte(TOLERANCIA),
+  };
+}
+
+// Item da lista a partir de uma linha "fora da lista" do cupom (sacola, item esquecido)
+export function itemDoCupom(d: Diferenca) {
+  const total = D(d.charged);
+  const q = D(d.chargedQty && Number(d.chargedQty) > 0 ? d.chargedQty : "1");
+  const unit = total.div(q).toDecimalPlaces(2);
+  // Preço por unidade só quando fecha o total no centavo; senão 1 × total (ex.: peso quebrado)
+  if (unit.gt(0) && unit.times(q).toDecimalPlaces(2).equals(total)) return { name: d.name.slice(0, 80), price: unit, quantity: q.toDecimalPlaces(3) };
+  return { name: d.name.slice(0, 80), price: total, quantity: new Prisma.Decimal(1) };
 }
