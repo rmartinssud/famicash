@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { FaCamera, FaImages, FaReceipt, FaXmark, FaCircleCheck, FaTriangleExclamation, FaPlus } from "react-icons/fa6";
+import { FaCamera, FaImages, FaReceipt, FaXmark, FaCircleCheck, FaTriangleExclamation, FaPlus, FaScaleBalanced } from "react-icons/fa6";
 import Modal from "./Modal.jsx";
 import Alerta from "../../auth/Alerta.jsx";
 import { cartao, botaoSecundario } from "./estilos.js";
@@ -149,13 +149,27 @@ const qtd = (q) => String(Number(q)).replace(".", ",");
 
 // Resultado guardado na lista (só o resumo)
 // onAcao(indexes, action): "add" (vira item da lista), "contest" (não comprei) ou "uncontest"
-export function ResultadoCupom({ conferencia, quando, onApagar, onAcao }) {
+// onAjustar(apply): ajusta a lista para bater com o valor pago (true) ou desfaz (false)
+export function ResultadoCupom({ conferencia, quando, onApagar, onAcao, onAjustar }) {
   const c = conferencia;
   const dif = Number(c.difference);
   const [ocupado, setOcupado] = useState(false);
   const [erroAcao, setErroAcao] = useState("");
   const faltantes = c.differences.map((d, i) => (d.kind === "fora_da_lista" && !d.contested ? i : -1)).filter((i) => i >= 0);
   const contestadas = c.differences.filter((d) => d.contested || d.kind === "preco" || d.kind === "quantidade").length;
+  const semItem = Number(c.unexplained ?? 0);
+  const ajuste = Number(c.adjustment ?? 0);
+  async function agirAjuste(apply) {
+    setOcupado(true);
+    setErroAcao("");
+    try {
+      await onAjustar(apply);
+    } catch (falha) {
+      setErroAcao(falha.message);
+    } finally {
+      setOcupado(false);
+    }
+  }
   async function agir(indexes, action) {
     setOcupado(true);
     setErroAcao("");
@@ -183,6 +197,35 @@ export function ResultadoCupom({ conferencia, quando, onApagar, onAcao }) {
         </div>
       </div>
       <Alerta>{erroAcao}</Alerta>
+      {Math.abs(semItem) >= 0.01 && (
+        <div className="mt-3 rounded-2xl bg-amber-50 p-3 text-sm text-slate-700">
+          <p className="font-bold text-slate-900">
+            {formatarReais(Math.abs(semItem))} {semItem > 0 ? "a mais" : "a menos"} no cupom sem um item que explique
+          </p>
+          <p className="mt-1">
+            {c.unexplainedHint === "leitura"
+              ? `A soma dos itens lidos (${formatarReais(c.itemsSum)}) não fecha com o total impresso (${formatarReais(c.receiptTotal)}): algum item, desconto ou acréscimo não foi lido. Confira o cupom de novo com fotos mais nítidas, ou ajuste.`
+              : "Costuma ser arredondamento de item vendido por peso (kg), um desconto ou um centavo de troco. O que vale é o valor pago no cupom."}
+          </p>
+          {onAjustar && (
+            <button type="button" disabled={ocupado} onClick={() => agirAjuste(true)} className={`${botaoSecundario} mt-2`}>
+              <FaScaleBalanced aria-hidden="true" /> Ajustar para o valor pago ({formatarReais(c.receiptTotal)})
+            </button>
+          )}
+        </div>
+      )}
+      {Math.abs(ajuste) >= 0.01 && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-soft p-3 text-sm">
+          <span className="text-slate-700">
+            Ajuste para bater com o cupom: <strong className="text-slate-900">{ajuste > 0 ? "+" : "−"} {formatarReais(Math.abs(ajuste))}</strong> (já no total)
+          </span>
+          {onAjustar && (
+            <button type="button" disabled={ocupado} onClick={() => agirAjuste(false)} className="min-h-11 px-2 font-bold text-slate-600 underline">
+              Desfazer ajuste
+            </button>
+          )}
+        </div>
+      )}
       {onAcao && faltantes.length > 0 && (
         <p className="mt-3 text-sm text-slate-700">
           Itens do cupom que não estavam na lista (sacola, algo que esqueceu de registrar): toque em <strong>Adicionar à lista</strong> e o total é atualizado. Se não comprou, toque em <strong>Não comprei</strong>.
